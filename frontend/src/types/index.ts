@@ -13,6 +13,7 @@ export interface Transcript {
   is_partial?: boolean;
   confidence?: number;
   // NEW: Recording-relative timestamps for playback sync
+  speaker_label?: string;
   audio_start_time?: number; // Seconds from recording start (e.g., 125.3)
   audio_end_time?: number;   // Seconds from recording start (e.g., 128.6)
   duration?: number;          // Segment duration in seconds (e.g., 3.3)
@@ -137,6 +138,7 @@ export interface PaginatedTranscriptsResponse {
 // Transcript segment data for virtualized display
 export interface TranscriptSegmentData {
   id: string;
+  speakerLabel?: string;
   timestamp: number; // audio_start_time in seconds
   endTime?: number; // audio_end_time in seconds
   text: string;

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  printf 'Usage: mootily diarize <audio-file>\n\nPrint JSON speaker turns with start and end times in seconds.\n'
+}
+case "${1:-}" in
+  -h|--help|help) usage; exit 0 ;;
+  diarize) [[ $# -eq 2 ]] || { usage >&2; exit 2; } ;;
+  *) usage >&2; exit 2 ;;
+esac
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+helper="$root/frontend/src-tauri/binaries/mootily-diarizer-aarch64-apple-darwin"
+models="$HOME/Library/Application Support/com.terreaux.mootily/nemotron-3"
+[[ "$(uname -sm)" == "Darwin arm64" ]] || { echo "This command requires Apple silicon macOS." >&2; exit 1; }
+[[ -f "$2" && -r "$2" ]] || { echo "Cannot read that audio file." >&2; exit 2; }
+[[ -x "$helper" && -d "$models" ]] || { echo "Run scripts/setup-mootily-nemotron.sh first." >&2; exit 1; }
+command -v ffmpeg >/dev/null || { echo "Install FFmpeg to decode recordings from the CLI." >&2; exit 1; }
+
+umask 077
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/mootily-diarize.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+# Use an absolute input path so FFmpeg cannot interpret a filename as a protocol.
+input="$(cd "$(dirname -- "$2")" && pwd)/$(basename -- "$2")"
+if ! ffmpeg -nostdin -v error -protocol_whitelist file -format_whitelist mov,matroska,webm,mp3,wav,flac,ogg,aac,aiff,asf -i "$input" -map 0:a:0 -ac 1 -ar 16000 -c:a pcm_f32le -f f32le "$scratch/audio.f32" 2>"$scratch/decode.log"; then
+  echo "Could not decode the first audio track." >&2
+  exit 1
+fi
+[[ -s "$scratch/audio.f32" ]] || { echo "The file has no audio samples." >&2; exit 1; }
+if ! "$helper" "$scratch/audio.f32" "$models" "$scratch/turns.json" >/dev/null 2>"$scratch/model.log"; then
+  echo "Nemotron could not label this recording. Check the local model setup." >&2
+  exit 1
+fi
+cat "$scratch/turns.json"
+printf '\n'

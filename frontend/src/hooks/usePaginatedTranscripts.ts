@@ -36,6 +36,7 @@ function convertTranscriptsToSegments(transcripts: Transcript[]): TranscriptSegm
         timestamp: t.audio_start_time ?? 0,
         endTime: t.audio_end_time,
         text: t.text,
+        speakerLabel: t.speaker_label,
         confidence: t.confidence,
     }));
 }

@@ -915,6 +915,8 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             utils::open_system_settings,
             // Retranscription commands
+            audio::diarization::supports_local_speaker_labels,
+            audio::diarization::label_meeting_speakers,
             audio::retranscription::start_retranscription_command,
             audio::retranscription::cancel_retranscription_command,
             audio::retranscription::is_retranscription_in_progress_command,

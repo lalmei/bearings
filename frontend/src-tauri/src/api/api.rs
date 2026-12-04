@@ -129,6 +129,8 @@ pub struct MeetingDetails {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct MeetingTranscript {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speaker_label: Option<String>,
     pub text: String,
     pub timestamp: String,
     // Recording-relative timestamps for audio-transcript synchronization
@@ -900,6 +902,7 @@ pub async fn api_get_meeting_transcripts<R: Runtime>(
                 .map(|t| MeetingTranscript {
                     id: t.id,
                     text: t.transcript,
+                    speaker_label: t.speaker_label,
                     timestamp: t.timestamp,
                     audio_start_time: t.audio_start_time,
                     audio_end_time: t.audio_end_time,

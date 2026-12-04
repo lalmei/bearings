@@ -1,0 +1,15 @@
+{
+  "productName": "Mootily",
+  "identifier": "com.terreaux.mootily",
+  "app": {
+    "windows": [
+      { "title": "Mootily", "width": 1100, "height": 700, "preventOverflow": true }
+    ]
+  },
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "macOS": { "minimumSystemVersion": "14.0" },
+    "externalBin": ["binaries/llama-helper", "binaries/ffmpeg", "binaries/mootily-diarizer"]
+  },
+  "plugins": { "updater": { "endpoints": [] } }
+}
