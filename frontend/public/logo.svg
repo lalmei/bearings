@@ -1,7 +1,26 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"
-     role="img" aria-labelledby="title" fill="currentColor">
-  <title id="title">Call and response</title>
-  <path d="M5 25C5 14 13 8 27 8v8c-7 0-11 3-12 8h12v17H12c-4 0-7-3-7-7Z"/>
-  <path transform="rotate(180 32 32)"
-        d="M5 25C5 14 13 8 27 8v8c-7 0-11 3-12 8h12v17H12c-4 0-7-3-7-7Z"/>
+     role="img" aria-labelledby="mark-title" fill="currentColor">
+  <title id="mark-title">Pick up the thread</title>
+  <path d="
+    M5 25
+    C5 14 13 8 27 8
+    v8
+    c-7 0 -11 3 -12 8
+    h7
+    c5 0 8 2 12 6
+    l3 3
+    v-10
+    h15
+    c4 0 7 3 7 7
+    v9
+    c0 11 -8 17 -22 17
+    v-8
+    c7 0 11 -3 12 -8
+    h-7
+    c-5 0 -8 -2 -12 -6
+    l-3 -3
+    v10
+    H12
+    c-4 0 -7 -3 -7 -7
+    Z"/>
 </svg>

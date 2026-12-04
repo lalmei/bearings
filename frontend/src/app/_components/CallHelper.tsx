@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import Image from 'next/image';
 import { invoke } from '@tauri-apps/api/core';
 import { Button } from '@/components/ui/button';
 import { useConfig } from '@/contexts/ConfigContext';
@@ -247,7 +248,10 @@ export function CallHelper() {
           !isRecording ? <p>Start a recording, then enable Call Helper.</p> :
           model && !finalModel ? <p>Install a Whisper Large model to enable the final pass.</p> : null}
         {error && <p role="status" className="text-amber-800">{error}</p>}
-        {model && (busy ? <p role="status">Checking local references…</p> :
+        {model && (busy ? <p role="status" className="flex items-center gap-2">
+          <Image src="/logo.svg" alt="" width={20} height={20} className="mootily-logo-spinner shrink-0" />
+          Checking local references…
+        </p> :
           !tip && <p role="status">Watching for something useful to add.</p>)}
         {model && tip && <div className="space-y-1 rounded bg-blue-50 p-3" aria-live="polite">
           <div className="text-xs font-medium text-blue-900">{tip.kind === 'brief' ? 'Local briefing' : 'Suggested question'} · {tip.topic}</div>
