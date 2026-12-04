@@ -11,6 +11,7 @@ import { usePermissionCheck } from '@/hooks/usePermissionCheck';
 import { ModalType } from '@/hooks/useModalState';
 import { useIsLinux } from '@/hooks/usePlatform';
 import { useMemo } from 'react';
+import { CallHelper } from './CallHelper';
 
 /**
  * TranscriptPanel Component
@@ -88,6 +89,7 @@ export function TranscriptPanel({
             </div>
           </div>
         </div>
+        <CallHelper />
       </div>
 
       {/* Permission Warning - Not needed on Linux */}

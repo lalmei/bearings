@@ -1,0 +1,177 @@
+const STOP_WORDS = new Set("about after also and are can could does for from had has have how into just may more now our please she should some than that the their them then there these they this those was were what when where which who will with would you your".split(" "));
+export const FINAL_MODELS = ["large-v3", "large-v3-q5_0", "large-v3-turbo", "large-v3-turbo-q5_0"];
+const FINAL_PASS = "mootily_call_helper_final_pass";
+const RECORDING_ID = "indexeddb_current_meeting_id";
+
+export const clip = (text: string, length: number) => Array.from(text).slice(0, length).join("");
+
+export function isAdviceTrigger(text: string): boolean {
+  const words = text.trim().split(/\s+/);
+  if (words.length < 4) return false;
+  return text.includes("?") || /(?:^|[.!]\s+)\s*(?:(?:and|so|but)\s+)?(?:what|how|why|when|where|who|which|can you|could (?:you|we)|do (?:you|we)|should we|would you|we (?:need to|should)|i(?:'m| am) not sure|let'?s (?:decide|check|look up))\b/i.test(text.trim());
+}
+
+function tokens(text: string): Set<string> {
+  return new Set((text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []).filter(word => !STOP_WORDS.has(word)));
+}
+
+export function retrieveNote(notes: string, utterance: string, context = ""): string | undefined {
+  // Rank snippets rather than sending the entire note. Query matches dominate
+  // recent context, and a context-only match cannot create a citation.
+  const query = tokens(utterance);
+  const nearby = tokens(context);
+  let best: string | undefined;
+  let max = 0;
+  for (const paragraph of notes.split(/\n\s*\n/)) {
+    const words = paragraph.trim().split(/\s+/);
+    for (let i = 0; i < words.length; i += 55) {
+      const excerpt = clip(words.slice(i, i + 75).join(" "), 560);
+      const terms = tokens(excerpt);
+      const direct = [...query].filter(word => terms.has(word)).length;
+      if (!direct) continue;
+      const score = direct * 5 + Math.min(3, [...nearby].filter(word => terms.has(word)).length);
+      if (score > max) {
+        max = score;
+        best = excerpt;
+      }
+    }
+  }
+  return best;
+}
+
+export function setCallHelperFinalPass(model?: string, storage: Storage = sessionStorage): boolean {
+  const recording = storage.getItem(RECORDING_ID);
+  if (!recording) return false;
+  if (model && FINAL_MODELS.includes(model)) storage.setItem(FINAL_PASS, JSON.stringify({ recording, model }));
+  else storage.removeItem(FINAL_PASS);
+  return true;
+}
+
+export function takeCallHelperFinalPass(storage: Storage = sessionStorage): string | undefined {
+  const raw = storage.getItem(FINAL_PASS);
+  if (!raw) return;
+  storage.removeItem(FINAL_PASS);
+  try {
+    const { recording, model } = JSON.parse(raw);
+    if (recording && recording === storage.getItem(RECORDING_ID) && FINAL_MODELS.includes(model)) return model;
+  } catch { /* ignore broken or stale preferences */ }
+}
+
+export type CallSource = { name: string; text: string };
+export type CallPassage = { id: number; name: string; line: number; excerpt: string; heading?: string };
+type IndexedPassage = CallPassage & { terms: Set<string>; nameTerms: Set<string>; exact: string };
+export type CallIndex = { passages: IndexedPassage[]; frequency: Map<string, number> };
+type Lookup = { query: string; sources: CallPassage[] };
+export type CallResult = {
+  kind: 'brief' | 'ask';
+  topic: string;
+  advice: string;
+  sources: CallPassage[];
+};
+
+const stop = new Set('about after again also and are been but can could did does doing for from had has have here how into just know like let now only our out please really say see she should some take tell than that the their them then there these they thank thanks okay thing think this those too use very was were what when where which who will with would yeah yes you your'.split(' '));
+const canonical = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[‐‑‒–—−]/g, '-')
+  .replace(/\b(appendix|section)\s*([a-z])(?:[.\s-])*(\d+)\b/g, '$1 $2.$3 $1$2.$3');
+export function callTerms(text: string): string[] {
+  return [...new Set((canonical(text).match(/[\p{L}\p{N}]+(?:[-./][\p{L}\p{N}]+)*/gu) ?? [])
+    .filter(word => (word.length >= 3 || /\d/.test(word)) && !stop.has(word))
+    .flatMap(word => [word, ...word.split(/[-./]/).filter(part => part.length >= 3)])
+    .filter(word => word.length <= 60))];
+}
+
+export function indexCallSources(sources: CallSource[]): CallIndex {
+  const passages: IndexedPassage[] = [];
+  const frequency = new Map<string, number>();
+  const add = (name: string, line: number, excerpt: string, heading?: string) => {
+    const terms = new Set(callTerms((heading || "") + " " + excerpt));
+    if (!terms.size) return;
+    for (const term of terms) frequency.set(term, (frequency.get(term) ?? 0) + 1);
+    passages.push({ id: passages.length + 1, name: clip(name, 160), line, heading, excerpt, exact: canonical((heading || "") + " " + excerpt), terms, nameTerms: new Set(callTerms(name.replace(/[_-]/g, ' '))) });
+  };
+  for (const { name, text } of sources) {
+    const rows = text.split(/\r?\n/);
+    const isTable = /\.(csv|tsv)$/i.test(name);
+    const header = isTable ? clip(rows[0] ?? '', 200) : '';
+    if (isTable) {
+      for (let i = 1; i < rows.length; i++) {
+        if (rows[i].trim()) add(name, i + 1, clip(header + '\n' + rows[i], 560));
+      }
+      continue;
+    }
+    let block = '';
+    let start = 1;
+    let heading: string | undefined;
+    for (const [i, row] of rows.entries()) {
+      const title = row.match(/^#{1,6}\s+(.+)/)?.[1] ?? row.match(/^\\(?:sub)*section\*?\{([^}]+)/)?.[1];
+      if (!row.trim() || block.length + row.length > 540 || title) {
+        if (block.trim()) add(name, start, block.trim(), heading);
+        block = '';
+        start = i + 1;
+      }
+      if (title) { heading = clip(title.trim(), 120); start = i + 2; continue; }
+      if (!row.trim()) { start = i + 2; continue; }
+      if (row.length > 540) {
+        for (let offset = 0; offset < row.length; offset += 460) {
+          add(name, i + 1, row.slice(offset, offset + 540), heading);
+        }
+        start = i + 2;
+      } else {
+        block += (block ? '\n' : '') + row;
+      }
+    }
+    if (block.trim()) add(name, start, block.trim(), heading);
+  }
+  return { passages, frequency };
+}
+
+export function lookupCallContext(index: CallIndex, utterance: string, recent: string, focus?: string): Lookup {
+  const generic = new Set(['document', 'report', 'file', 'paper', 'section', 'appendix', 'page', 'find', 'say', 'cover', 'mention', 'talk']);
+  const query = callTerms(utterance).filter(term => !generic.has(term));
+  const nearby = callTerms(recent).filter(term => !generic.has(term)).slice(-32);
+  const namedSection = query.find(term => /^(appendix|section)[a-z]\.\d+$/.test(term));
+  const documentRequest = /\b(?:document|report|file|paper|section|appendix|page|cite|source|where (?:is|does|did|can))\b/i.test(utterance);
+  const borrowContext = documentRequest || (/\b(?:it|that|this)\b/i.test(utterance) && isAdviceTrigger(utterance));
+  const queryText = canonical(utterance);
+  const phrase = [...new Set([...query, ...(borrowContext ? nearby.slice(-7) : [])])].slice(0, 14).join(' ');
+  const ranked = index.passages.flatMap(passage => {
+    if (focus && focus !== passage.name) return [];
+    const matched = query.filter(term => passage.terms.has(term));
+    const contextHits = nearby.filter(term => passage.terms.has(term));
+    const nameHits = [...new Set([...query, ...nearby])].filter(term => passage.nameTerms.has(term));
+    // Prior speech can resolve "where in the report?" but only with distinct
+    // context words or explicit source selection. Never return a random page.
+    const identifier = matched.some(term => /[a-z]/i.test(term) && /\d/.test(term)
+      && queryText.includes(term) && passage.exact.includes(term));
+    const contextSupports = borrowContext && Boolean(contextHits.length >= 2 || (matched.length && (contextHits.length || focus)));
+    if (matched.length < 2 && !identifier && !contextSupports) return [];
+    const phraseHit = ['real-virtual', 'double-real', 'double-virtual'].some(term => borrowContext && canonical(recent).includes(term) && passage.exact.includes(term));
+    const score = (identifier ? 10 : 0) + (phraseHit ? 6 : 0) + matched.reduce((n, term) =>
+      n + 2 + Math.log1p(index.passages.length / (index.frequency.get(term) || 1)), 0)
+      + contextHits.slice(0, 6).reduce((n, term) => n + (borrowContext ? 1.0 + Math.log1p(index.passages.length / (index.frequency.get(term) || 1)) * 0.6 : 0.3), 0)
+      + Math.min(nameHits.length, 2) * (documentRequest ? 1.2 : 0.3);
+    return [{ passage, score }];
+  }).sort((a, b) => b.score - a.score);
+  let selected = ranked.slice(0, 3).map(item => item.passage);
+  const anchored = namedSection && selected.find(p => p.terms.has(namedSection));
+  if (anchored) {
+    const adjacents = index.passages.filter(p => p.name === anchored.name && p.id > anchored.id && p.id <= anchored.id + 2);
+    selected = [anchored, ...adjacents];
+  }
+  return { query: phrase, sources: selected.map(({ id, name, line, excerpt, heading }) => ({ id, name, line, excerpt, heading })) };
+}
+
+export function shouldReviewCallTurn(text: string, hasSources: boolean): boolean {
+  return hasSources || isAdviceTrigger(text) || callTerms(text).length >= 3;
+}
+
+export function decodeCallResult(raw: string, candidates: CallPassage[]): CallResult | undefined {
+  try {
+    const value = JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ''));
+    if (value.kind !== 'brief' && value.kind !== 'ask') return;
+    if (typeof value.topic !== 'string' || !value.topic.trim() || typeof value.advice !== 'string' || !value.advice.trim()) return;
+    const ids: unknown[] = Array.isArray(value.sources) ? value.sources : [];
+    const sources = candidates.filter(candidate => ids.includes(candidate.id));
+    if (value.kind === 'brief' && !sources.length) return;
+    return { kind: value.kind, topic: clip(value.topic.trim(), 80), advice: clip(value.advice.trim(), 500), sources };
+  } catch { return; }
+}

@@ -30,6 +30,7 @@ pub struct CustomOpenAIConfig {
     pub top_p: Option<f32>,
 }
 
+pub(crate) mod call_helper;
 pub mod commands;
 pub(crate) mod language_detection;
 pub mod llm_client;

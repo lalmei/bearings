@@ -103,7 +103,15 @@ pub async fn start_retranscription<R: Runtime>(
     RETRANSCRIPTION_CANCELLED.store(false, Ordering::SeqCst);
 
     let use_parakeet = provider.as_deref() == Some("parakeet");
-    let result = run_retranscription(app.clone(), meeting_id.clone(), meeting_folder_path, language, model, provider).await;
+    let result = {
+        // Share the recording-start lock while a batch can load/change the live engine.
+        let _engine_guard = super::common::acquire_engine_lifecycle_lock().await;
+        if super::recording_commands::is_recording().await {
+            Err(anyhow!("Wait until the recording has stopped before retranscribing"))
+        } else {
+            run_retranscription(app.clone(), meeting_id.clone(), meeting_folder_path, language, model, provider).await
+        }
+    };
 
     // Unload the engine after the batch job (success, failure, or cancellation)
     super::common::unload_engine_after_batch(use_parakeet).await;
@@ -180,6 +188,12 @@ async fn run_retranscription<R: Runtime>(
 ) -> Result<RetranscriptionResult> {
     let folder_path = PathBuf::from(&meeting_folder_path);
     let audio_path = find_audio_file(&folder_path)?;
+    let app_state = app.try_state::<AppState>().ok_or_else(|| anyhow!("App state not available"))?;
+    let pool = app_state.db_manager.pool();
+    // Never overwrite edits or speaker labels made while the new pass is running.
+    const SNAPSHOT: &str = "SELECT id, transcript, speaker_label FROM transcripts WHERE meeting_id = ? ORDER BY id";
+    let original: Vec<(String, String, Option<String>)> = sqlx::query_as(SNAPSHOT)
+        .bind(&meeting_id).fetch_all(pool).await?;
 
     // Determine which provider to use (default to whisper)
     let use_parakeet = provider.as_deref() == Some("parakeet");
@@ -422,17 +436,21 @@ async fn run_retranscription<R: Runtime>(
     // Create transcript segments with proper timestamps from VAD
     let segments = create_transcript_segments(&all_transcripts);
 
-    // Save to database
-    let app_state = app
-        .try_state::<AppState>()
-        .ok_or_else(|| anyhow!("App state not available"))?;
+    if segments.is_empty() {
+        return Err(anyhow!("No speech was transcribed; the saved transcript was kept"));
+    }
 
-    // Wrap delete+insert+update in a transaction to prevent data loss
-    let pool = app_state.db_manager.pool();
+    // Wrap delete+insert+update in a transaction to prevent data loss.
     let mut conn = pool.acquire().await.map_err(|e| anyhow!("DB error: {}", e))?;
     let mut tx = sqlx::Connection::begin(&mut *conn)
         .await
         .map_err(|e| anyhow!("Failed to start transaction: {}", e))?;
+
+    let current: Vec<(String, String, Option<String>)> = sqlx::query_as(SNAPSHOT)
+        .bind(&meeting_id).fetch_all(&mut *tx).await?;
+    if current != original {
+        return Err(anyhow!("Transcript changed during processing; existing edits were kept"));
+    }
 
     sqlx::query("DELETE FROM transcripts WHERE meeting_id = ?")
         .bind(&meeting_id)
@@ -820,6 +838,28 @@ pub async fn start_retranscription_command<R: Runtime>(
     })
 }
 
+/// Call Helper uses a fixed local batch engine and waits for the result, so its UI
+/// can distinguish a finished pass from a job that was merely accepted.
+#[tauri::command]
+pub async fn call_helper_finalize<R: Runtime>(
+    app: AppHandle<R>,
+    meeting_id: String,
+    model: String,
+) -> Result<RetranscriptionResult, String> {
+    if !matches!(model.as_str(), "large-v3" | "large-v3-q5_0" | "large-v3-turbo" | "large-v3-turbo-q5_0") {
+        return Err("An installed Whisper Large model is required".into());
+    }
+    let meeting_folder_path = {
+        let state = app.try_state::<AppState>().ok_or("Meeting storage is unavailable")?;
+        sqlx::query_scalar::<_, Option<String>>("SELECT folder_path FROM meetings WHERE id = ?")
+            .bind(&meeting_id).fetch_optional(state.db_manager.pool()).await
+            .map_err(|_| "Could not check the saved meeting")?.flatten()
+            .ok_or("No saved audio folder for this meeting")?
+    };
+    start_retranscription(app, meeting_id, meeting_folder_path, Some("auto".into()), Some(model), Some("whisper".into()))
+        .await.map_err(|_| "Final pass could not complete. The saved transcript was kept.".into())
+}
+
 #[tauri::command]
 pub async fn cancel_retranscription_command() -> Result<(), String> {
     if !is_retranscription_in_progress() {
@@ -837,6 +877,21 @@ pub async fn is_retranscription_in_progress_command() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    #[ignore = "requires local Whisper Large weights and a synthetic audio fixture"]
+    async fn call_helper_final_whisper_smoke() {
+        let folder = PathBuf::from(std::env::var_os("MOOTILY_WHISPER_MODEL_DIR").unwrap());
+        let audio = PathBuf::from(std::env::var_os("MOOTILY_SYNTHETIC_AUDIO").unwrap());
+        let engine = WhisperEngine::new_with_models_dir(Some(folder)).unwrap();
+        engine.discover_models().await.unwrap();
+        engine.load_model("large-v3-q5_0").await.unwrap();
+        let samples = decode_audio_file(&audio).unwrap().to_whisper_format();
+        let text = engine.transcribe_audio(samples, Some("en".into())).await.unwrap();
+        let norm = text.to_lowercase();
+        assert!(norm.contains("review") && norm.contains("friday"), "synthetic transcript: {text}");
+        println!("Synthetic local Whisper transcript: {text}");
+    }
 
     #[test]
     fn test_create_transcript_segments_empty() {

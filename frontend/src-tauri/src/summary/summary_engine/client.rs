@@ -137,6 +137,19 @@ pub async fn generate_with_builtin(
     user_prompt: &str,
     cancellation_token: Option<&CancellationToken>,
 ) -> Result<String> {
+    generate_with_builtin_limited(app_data_dir, model_name, system_prompt, user_prompt,
+        models::DEFAULT_MAX_TOKENS, None, cancellation_token).await
+}
+
+pub(crate) async fn generate_with_builtin_limited(
+    app_data_dir: &PathBuf,
+    model_name: &str,
+    system_prompt: &str,
+    user_prompt: &str,
+    max_tokens: i32,
+    context_limit: Option<u32>,
+    cancellation_token: Option<&CancellationToken>,
+) -> Result<String> {
     // Check cancellation at start
     if let Some(token) = cancellation_token {
         if token.is_cancelled() {
@@ -182,8 +195,8 @@ pub async fn generate_with_builtin(
     let sampling = model_def.sampling.sanitize_for_llama_helper();
     let request = Request::Generate {
         prompt: formatted_prompt,
-        max_tokens: Some(models::DEFAULT_MAX_TOKENS),
-        context_size: Some(model_def.context_size),
+        max_tokens: Some(max_tokens),
+        context_size: Some(context_limit.map_or(model_def.context_size, |n| n.min(model_def.context_size))),
         model_path: Some(model_path.to_string_lossy().to_string()),
         temperature: Some(sampling.temperature),
         top_k: Some(sampling.top_k),

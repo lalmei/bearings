@@ -473,6 +473,13 @@ pub async fn api_process_transcript<R: Runtime>(
     summary_language: Option<String>,
     _auth_token: Option<String>,
 ) -> Result<ProcessTranscriptResponse, String> {
+    // The separate Mootily build never sends transcript text to a remote model.
+    if app.config().identifier == "com.terreaux.mootily"
+        && !matches!(super::llm_client::LLMProvider::from_str(&model), Ok(super::llm_client::LLMProvider::BuiltInAI))
+    {
+        return Err("Mootily is local-only. Select Built-in AI for summaries.".into());
+    }
+
     use uuid::Uuid;
 
     let m_id = meeting_id.unwrap_or_else(|| format!("meeting-{}", Uuid::new_v4()));

@@ -1,0 +1,76 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { isAdviceTrigger, retrieveNote, setCallHelperFinalPass, takeCallHelperFinalPass } from '../../src/lib/call-helper.ts';
+
+test('detects questions and discussion cues, not routine talk', () => {
+  for (const sentence of ['When is our next review', 'Can you check that for us?', 'We need to confirm the fee before we agree.']) {
+    assert.equal(isAdviceTrigger(sentence), true);
+  }
+  for (const sentence of ['Hi there?', 'I finished the slides last night.', 'Good to see you both.']) {
+    assert.equal(isAdviceTrigger(sentence), false);
+  }
+});
+
+test('retrieves a bounded excerpt from supplied notes only', () => {
+  const notes = 'The scope has three technical workstreams.\n\nThe trial budget is $4,000 and includes installation.';
+  assert.match(retrieveNote(notes, 'What is in the trial budget?'), /\$4,000/);
+  assert.equal(retrieveNote(notes, 'When does the conference start?', 'trial budget'), undefined);
+});
+
+test('final pass is opt-in, one shot, and scoped to one recording', () => {
+  const data = new Map();
+  const storage = { getItem: key => data.get(key) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
+  assert.equal(setCallHelperFinalPass('large-v3', storage), false);
+  data.set('indexeddb_current_meeting_id', 'first');
+  assert.equal(setCallHelperFinalPass('large-v3', storage), true);
+  assert.equal(takeCallHelperFinalPass(storage), 'large-v3');
+  assert.equal(takeCallHelperFinalPass(storage), undefined);
+  setCallHelperFinalPass('large-v3', storage);
+  data.set('indexeddb_current_meeting_id', 'second');
+  assert.equal(takeCallHelperFinalPass(storage), undefined);
+  setCallHelperFinalPass('large-v3', storage);
+  setCallHelperFinalPass(undefined, storage);
+  assert.equal(takeCallHelperFinalPass(storage), undefined);
+});
+
+const { decodeCallResult, indexCallSources, lookupCallContext, shouldReviewCallTurn } =
+  await import('../../src/lib/call-helper.ts');
+
+test('finds product and policy sources from statements without question marks', () => {
+  const index = indexCallSources([
+    { name: 'catalog.csv', text: 'SKU,Name,Feature\nAR-51,Arctic,Insulated\nAR-52,Sierra,Lightweight' },
+    { name: 'rollout.md', text: '# Renewal policy\nPilot renewals need a signed data agreement.\n\n# Budget\nA separate quote covers onboarding.' },
+  ]);
+  const product = lookupCallContext(index, 'We were talking about AR-51.', '');
+  assert.equal(product.sources[0].line, 2);
+  assert.match(product.sources[0].excerpt, /SKU,Name,Feature/);
+  assert.ok(shouldReviewCallTurn('AR-51', product.sources.length > 0));
+  const shift = 'The signed data agreement will affect pilot renewals.';
+  assert.ok(shouldReviewCallTurn(shift, false));
+  assert.equal(lookupCallContext(index, shift, '').sources[0].name, 'rollout.md');
+  assert.equal(shouldReviewCallTurn('Thanks, yes, okay.', false), false);
+});
+
+test('keeps only supplied citations and drops uncited factual briefings', () => {
+  const [source] = lookupCallContext(indexCallSources([
+    { name: 'agenda.md', text: 'The Riverwalk project starts next Monday.' },
+  ]), 'The Riverwalk project came up.', '').sources;
+  assert.equal(decodeCallResult('{"kind":"quiet"}', [source]), undefined);
+  assert.equal(decodeCallResult('{"kind":"brief","topic":"Riverwalk","advice":"Starts tomorrow","sources":[99]}', [source]), undefined);
+  const good = decodeCallResult('{"kind":"brief","topic":"Riverwalk","advice":"Starts Monday","sources":[1,99]}', [source]);
+  assert.deepEqual(good.sources, [source]);
+  assert.equal(decodeCallResult('{"kind":"ask","topic":"Riverwalk","advice":"Who owns the start date?","sources":[]}', []).kind, 'ask');
+});
+
+test('resolves an indirect document question from prior project context and pin', () => {
+  const index = indexCallSources([
+    { name: 'analysis-report.tex', text: '\\section{Overlap checks}\nAppendix D.2 describes the real-virtual overlap checks.' },
+    { name: 'other.md', text: 'The appendix includes unrelated overlap checks.' },
+  ]);
+  const direct = lookupCallContext(index, 'Check appendix D2', '');
+  assert.equal(direct.sources[0].name, 'analysis-report.tex');
+  const indirect = lookupCallContext(index, 'Where does the report cover that?', 'We were discussing the real virtual overlap checks.', 'analysis-report.tex');
+  assert.equal(indirect.sources[0].name, 'analysis-report.tex');
+  assert.match(indirect.sources[0].excerpt, /Appendix D.2/);
+  assert.equal(lookupCallContext(index, 'Where does the report cover that?', '', 'analysis-report.tex').sources.length, 0);
+});
