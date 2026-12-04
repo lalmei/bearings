@@ -1,10 +1,10 @@
-# Agent Guide for Meetily
+# Agent Guide for Mootily
 
 These instructions apply to AI coding agents working in this repository.
 
 ## Project Overview
 
-- Meetily is a desktop application for recording meetings, transcribing audio, and generating summaries.
+- Mootily is a local call helper built on Meetily. It uses live transcripts and user-provided references to surface briefings during calls. See the [Mootily desktop setup](docs/BUILDING.md#mootily-desktop-setup-apple-silicon).
 - The supported app lives in `frontend/`: Next.js/React provides the UI, and the Rust/Tauri core handles native behavior, audio, persistence, transcription, and summary orchestration.
 - Local transcription uses Whisper or Parakeet. Summaries use the configured local or cloud provider; do not assume every provider runs locally.
 - Frontend code invokes Tauri commands; Rust emits events that update frontend state. Preserve existing command contracts, event payloads, and state ownership.

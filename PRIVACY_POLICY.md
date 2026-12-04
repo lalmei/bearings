@@ -1,20 +1,20 @@
 # Mootily Privacy Policy
 
-*Last updated: [Current Date]*
+*Last updated December 4, 2026*
 
 ## Our Privacy-First Commitment
 
-Mootily is built on the principle that your meeting data should remain private and under your control. This privacy policy explains how we handle data in our open-source meeting assistant.
+Mootily is built on the principle that your meeting data should remain private and under your control. This privacy policy explains how we handle data in Mootily, our local call helper.
 
 ## Data Processing Philosophy
 
 ### Local-First Processing
-- **Meeting transcription**: Processed entirely on your device using local Whisper models
+- **Meeting transcription**: Processed entirely on your device using local Parakeet or Whisper models
 - **Audio recordings**: Never transmitted to external servers
 - **Meeting content**: Remains on your infrastructure
-- **AI summaries**: Generated locally or through your chosen LLM provider
+- **AI summaries**: Generated on your device using a Built-in AI model
 
-Official builds may fetch seasonal assets from meetily.ai.
+Call Helper processes the notes and files you provide on your device. The meeting database does not store those references or the helper’s lookup history.
 
 ### Your Data Ownership
 - You own all meeting data, transcripts, and recordings
@@ -28,11 +28,7 @@ Mootily does not collect or send usage analytics.
 
 ## Third-Party Services
 
-### LLM Providers (Optional)
-If you choose to use external LLM providers:
-- **Anthropic Claude**: Subject to Anthropic's privacy policy
-- **Groq**: Subject to Groq's privacy policy
-- **Local Ollama**: Processed entirely on your device
+Model setup may download files from model hosts. Call Helper uses the downloaded models on your device.
 
 ## Your Privacy Rights
 

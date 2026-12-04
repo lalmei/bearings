@@ -1,6 +1,6 @@
-# Building Meetily from Source
+# Building Mootily from Source
 
-This guide explains source builds on each supported platform. Start with the build notes below, then use the platform instructions that match your machine.
+For the call helper, follow the [Mootily desktop setup](#mootily-desktop-setup-apple-silicon). The shared build notes and platform sections cover the underlying Meetily build configuration.
 
 ## Build Notes
 
@@ -405,3 +405,86 @@ The commands above create a local source build. Use the production Windows build
 The distribution workflows (`build.yml`, `build-windows.yml`, and `build-devtest.yml`) set `CMAKE_PROJECT_INCLUDE` to `.github/force-portable-ggml.cmake`, which forces `GGML_NATIVE=OFF`, and use `RUSTFLAGS=-C target-cpu=x86-64-v2`. The hook configures Whisper's native C/C++ build; Rust flags do not. `WHISPER_NATIVE=OFF` and plain `GGML_*` variables are not replacements.
 
 </details>
+
+## Mootily desktop setup (Apple silicon)
+
+Use macOS 14 or later and Swift 6.2 or later. Install the frontend dependencies
+and complete the [first-run sidecar setup](#first-run-sidecar-setup). The Mootily
+profile uses its own app identifier and database.
+
+From the repository root, prepare the Nemotron speaker-labeling sidecar
+required by the desktop configuration:
+
+```bash
+./scripts/setup-mootily-nemotron.sh
+```
+
+From `frontend/`, start the Mootily desktop app:
+
+```bash
+pnpm exec tauri dev --config src-tauri/tauri.mootily.conf.json
+```
+
+### Mootily speaker labels (Apple silicon)
+
+Mootily adds optional post-recording speaker labeling with NVIDIA Nemotron 3 via
+FluidAudio Core ML. It requires macOS 14+, Swift 6.2+, and the original
+recording. It uses its own app identifier and database; it does not import or
+modify an installed Meetily library. No recording is uploaded.
+
+From the repo root, run:
+
+```bash
+./scripts/setup-mootily-nemotron.sh
+./scripts/mootily diarize "/path/to/recording.m4a"
+```
+
+The setup downloads public dependencies without using the macOS Keychain or
+your Git credentials. It does not change system or Git settings.
+
+The standalone command needs FFmpeg on PATH. It prints a JSON array with
+`speaker` (a zero-based speaker index), `start`, and `end` (seconds from the
+start of the selected audio track). A speaker index is not a person's identity.
+Audio is decoded to a private temporary directory and removed on exit.
+
+Open a finished meeting with saved audio and choose **Label speakers**. Each
+timed transcript segment gets a label only when one speaker clearly dominates.
+Mixed or uncertain segments remain unlabeled; the transcript text is unchanged.
+**Copy** includes available labels in Markdown. The model handles at most eight
+speakers. This does not add live labels.
+
+The setup fetches a pinned
+[FluidAudio Core ML conversion](https://huggingface.co/FluidInference/nemotron-3-diarization-coreml)
+of [NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization).
+The model weights are separately licensed under [OpenMDW 1.1](https://openmdw.ai/license/1-1/);
+they are not included in the source repo or covered by its MIT license.
+
+### Local Call Helper (experimental)
+
+In the isolated Mootily app, download a Built-in AI model and optionally a
+Whisper Large model in Settings. Keep the live transcription provider set to
+local Parakeet or Whisper. During a recording, expand **Call Helper** and enable
+it. Only use recording and assistance with participants' knowledge and consent.
+
+Paste notes or choose local TXT, Markdown, LaTeX, CSV, or TSV files. During the call,
+the helper checks finalized speech for useful changes in topic, not just direct
+questions. It searches the chosen material locally and shows a briefing with
+source excerpts, or one useful follow-up question. Use **Brief me now** to check
+the latest speech on demand. **Local lookup history** shows what was heard,
+the keywords checked, matches, and whether a briefing was shown. Pin one reference with **Focus on** when the call centers on a particular document. PDF and Word files are not imported; choose their text or LaTeX source. The chosen
+material and lookup history are not saved to the meeting database.
+
+The helper has no web or connected-app access and takes no external action.
+This Mootily build rejects external summary providers and has no usage analytics. Weights can be downloaded at setup; capture and inference are local.
+
+If an installed Whisper Large model is found, the **Final transcript** checkbox
+is selected when the helper is enabled. With that option on, Mootily saves the
+live transcript first and runs a local batch pass on the saved recording. A
+failed or empty pass doesn't replace it. Label speakers after the batch pass.
+Live ASR still uses the configured provider; this does not install Nemotron ASR.
+
+For a quick check, add the [fictional call reference notes](examples/call-helper-demo.md).
+After the helper starts, say “The Arctic and Sierra came up for the winter
+site,” then switch topics: “We’re moving the Northstar pilot renewal forward
+and the data agreement is still unsigned.” Neither needs to be phrased as a
+question. Look for a relevant source under each briefing.

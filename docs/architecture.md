@@ -1,6 +1,10 @@
 # System Architecture
 
-Meetily is a self-contained desktop application built with [Tauri](https://tauri.app/). It combines a Rust-based backend with a Next.js frontend into a single, efficient, and cross-platform application.
+Mootily is a local call helper built on the Meetily desktop app. It combines
+a Next.js frontend with a Rust core through [Tauri](https://tauri.app/).
+During a call, Call Helper uses finalized speech to look up excerpts in
+user-provided references and generate briefings with the built-in model.
+See the [Call Helper setup and behavior](BUILDING.md#local-call-helper-experimental).
 
 ## High-Level Architecture Diagram
 
