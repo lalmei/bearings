@@ -212,3 +212,60 @@
     overflow: visible !important;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(
+    button:enabled:is(:hover, :focus-visible),
+    a[href]:is(:hover, :focus-visible),
+    [data-icon-trigger]:is(:hover, :focus-within)
+  ) [data-animated-icon] {
+    animation: var(--icon-animation, icon-scale) 400ms ease-in-out;
+  }
+
+  [data-animated-icon="home"] { --icon-animation: icon-up; }
+  [data-animated-icon="settings"] { --icon-animation: icon-turn; }
+  [data-animated-icon="refresh-cw"] { --icon-animation: icon-turn; }
+  [data-animated-icon="search"] { --icon-animation: icon-right; }
+  [data-animated-icon="arrow-left"] { --icon-animation: icon-left; }
+  [data-animated-icon="chevron-down"] { --icon-animation: icon-down; }
+  [data-animated-icon="chevron-right"] { --icon-animation: icon-right; }
+  [data-animated-icon="plus"] { --icon-animation: icon-turn; }
+
+  :where(button:enabled:is(:hover, :focus-visible)) [data-animated-icon="mic"] > rect,
+  :where(button:enabled:is(:hover, :focus-visible)) [data-animated-icon="upload"] > g {
+    animation: icon-up 450ms ease-in-out;
+  }
+
+  :where(button:enabled:is(:hover, :focus-visible)) [data-animated-icon="circle-help"] > g,
+  :where(button:enabled:is(:hover, :focus-visible)) [data-animated-icon="square-pen"] > path:last-child {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: icon-wiggle 450ms ease-in-out;
+  }
+
+  :where(button:enabled:is(:hover, :focus-visible)) [data-animated-icon="circle-chevron-left"] > path { animation: icon-left 400ms ease-in-out; }
+  :where(button:enabled:is(:hover, :focus-visible)) [data-animated-icon="circle-chevron-right"] > path { animation: icon-right 400ms ease-in-out; }
+  :where(button:enabled:is(:hover, :focus-visible)) [data-animated-icon="copy"] > rect { animation: icon-copy 400ms ease-in-out; }
+  :where(button:enabled:is(:hover, :focus-visible)) [data-animated-icon="copy"] > path { animation: icon-copy-back 400ms ease-in-out; }
+
+  [data-animated-icon]:is(
+    [data-animated-icon="mic"], [data-animated-icon="upload"], [data-animated-icon="circle-help"],
+    [data-animated-icon="square-pen"], [data-animated-icon="circle-chevron-left"],
+    [data-animated-icon="circle-chevron-right"], [data-animated-icon="copy"]
+  ) {
+    --icon-animation: none;
+  }
+
+  @keyframes icon-scale { 50% { transform: scale(0.86); } }
+  @keyframes icon-up { 50% { transform: translateY(-2px); } }
+  @keyframes icon-down { 50% { transform: translateY(2px); } }
+  @keyframes icon-right { 50% { transform: translateX(2px); } }
+  @keyframes icon-left { 50% { transform: translateX(-2px); } }
+  @keyframes icon-turn { 50% { transform: rotate(45deg); } }
+  @keyframes icon-wiggle {
+    25%, 75% { transform: rotate(-12deg); }
+    50% { transform: rotate(12deg); }
+  }
+  @keyframes icon-copy { 50% { transform: translate(-2px, -2px); } }
+  @keyframes icon-copy-back { 50% { transform: translate(2px, 2px); } }
+}

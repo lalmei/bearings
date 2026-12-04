@@ -5,7 +5,8 @@ import type { StopOutcome } from '@/services/recordingService';
 import { invoke } from '@tauri-apps/api/core';
 import { appDataDir } from '@tauri-apps/api/path';
 import { useCallback, useEffect, useState, useRef } from 'react';
-import { Play, Pause, Square, Mic, AlertCircle, X } from 'lucide-react';
+import { Square, AlertCircle } from 'lucide-react';
+import { Play, Pause, Mic, X } from '@/components/ui/animated-icons';
 import { ProcessRequest, SummaryResponse } from '@/types/summary';
 import { listen } from '@tauri-apps/api/event';
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
