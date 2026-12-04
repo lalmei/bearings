@@ -80,14 +80,7 @@ export function BluetoothPlaybackWarning({
             For accurate review, please use <strong>computer speakers</strong> or{' '}
             <strong>wired headphones</strong>.
             <br />
-            <a
-              href="https://github.com/your-org/meetily/blob/main/BLUETOOTH_PLAYBACK_NOTICE.md"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline hover:text-yellow-900 font-medium mt-2 inline-block"
-            >
-              Learn why this happens →
-            </a>
+            <span className="mt-2 inline-block">More playback help is coming soon.</span>
           </AlertDescription>
         </div>
         <Button
