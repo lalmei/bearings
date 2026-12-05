@@ -1,19 +1,10 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { invoke } from '@tauri-apps/api/core';
-import { useRecordingState } from '@/contexts/RecordingStateContext';
 import type { SummaryProcessResponse } from '@/types';
 
-
-
-interface SidebarItem {
-  id: string;
-  title: string;
-  type: 'folder' | 'file';
-  children?: SidebarItem[];
-}
 
 export interface CurrentMeeting {
   id: string;
@@ -37,16 +28,15 @@ interface SummaryPoll {
 interface SidebarContextType {
   currentMeeting: CurrentMeeting | null;
   setCurrentMeeting: (meeting: CurrentMeeting | null) => void;
-  sidebarItems: SidebarItem[];
   isCollapsed: boolean;
+  isNarrow: boolean;
   doodlePath: string | null;
   doodleDate: string | null;
   toggleCollapse: () => void;
   meetings: CurrentMeeting[];
-  setMeetings: (meetings: CurrentMeeting[]) => void;
+  setMeetings: React.Dispatch<React.SetStateAction<CurrentMeeting[]>>;
   isMeetingActive: boolean;
   setIsMeetingActive: (active: boolean) => void;
-  handleRecordingToggle: () => void;
   searchTranscripts: (query: string) => Promise<void>;
   searchResults: TranscriptSearchResult[];
   isSearching: boolean;
@@ -78,23 +68,22 @@ export const useSidebar = () => {
 
 export function SidebarProvider({ children }: { children: React.ReactNode }) {
   const [currentMeeting, setCurrentMeeting] = useState<CurrentMeeting | null>({ id: 'intro-call', title: '+ New Call' });
-  const [isCollapsed, setIsCollapsed] = useState(true);
+  const [isNarrow, setIsNarrow] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
+  const [narrowCollapsed, setNarrowCollapsed] = useState(true);
+  const isCollapsed = isNarrow ? narrowCollapsed : desktopCollapsed;
   const [doodlePath, setDoodlePath] = useState<string | null>(null);
   const [doodleDate, setDoodleDate] = useState<string | null>(null);
   const [meetings, setMeetings] = useState<CurrentMeeting[]>([]);
-  const [sidebarItems, setSidebarItems] = useState<SidebarItem[]>([]);
   const [isMeetingActive, setIsMeetingActive] = useState(false);
-  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searchResults, setSearchResults] = useState<TranscriptSearchResult[]>([]);
+  const searchSequence = React.useRef(0);
   const [isSearching, setIsSearching] = useState(false);
   const [serverAddress, setServerAddress] = useState('');
   const [transcriptServerAddress, setTranscriptServerAddress] = useState('');
   const summaryPollsRef = React.useRef(new Map<string, SummaryPoll>());
 
-  // Use recording state from RecordingStateContext (single source of truth)
-  const { isRecording } = useRecordingState();
-
   const pathname = usePathname();
-  const router = useRouter();
 
   useEffect(() => {
     const sync = () => {
@@ -138,20 +127,21 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
     fetchSettings();
   }, []);
 
-  const baseItems: SidebarItem[] = [
-    {
-      id: 'meetings',
-      title: 'Meeting Notes',
-      type: 'folder' as const,
-      children: [
-        ...meetings.map(meeting => ({ id: meeting.id, title: meeting.title, type: 'file' as const }))
-      ]
-    },
-  ];
-
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const narrow = window.matchMedia('(max-width: 580px)');
+    const updateViewport = () => {
+      setIsNarrow(narrow.matches);
+      setNarrowCollapsed(true);
+    };
+    updateViewport();
+    narrow.addEventListener('change', updateViewport);
+    return () => narrow.removeEventListener('change', updateViewport);
+  }, []);
 
   const toggleCollapse = () => {
-    setIsCollapsed(!isCollapsed);
+    const setCollapsed = isNarrow ? setNarrowCollapsed : setDesktopCollapsed;
+    setCollapsed(previous => !previous);
   };
 
   // Update current meeting when on home page
@@ -159,51 +149,20 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
     if (pathname === '/') {
       setCurrentMeeting({ id: 'intro-call', title: '+ New Call' });
     }
-    setSidebarItems(baseItems);
   }, [pathname]);
 
-  // Update sidebar items when meetings change
-  useEffect(() => {
-    setSidebarItems(baseItems);
-  }, [meetings]);
-
-  // Function to handle recording toggle from sidebar
-  const handleRecordingToggle = () => {
-    if (!isRecording) {
-      // Check if already on home page
-      if (pathname === '/') {
-        // Already on home - trigger recording directly via custom event
-        console.log('Triggering recording from sidebar (already on home page)');
-        window.dispatchEvent(new CustomEvent('start-recording-from-sidebar'));
-      } else {
-        // Not on home - navigate and use auto-start mechanism
-        console.log('Navigating to home page with auto-start flag');
-        sessionStorage.setItem('autoStartRecording', 'true');
-        router.push('/');
-      }
-
-    }
-    // The actual recording start/stop is handled in the Home component
-  };
-
-  // Function to search through meeting transcripts
   const searchTranscripts = async (query: string) => {
-    if (!query.trim()) {
-      setSearchResults([]);
-      return;
-    }
-
+    const sequence = ++searchSequence.current;
+    setSearchResults([]);
+    setIsSearching(Boolean(query.trim()));
+    if (!query.trim()) return;
     try {
-      setIsSearching(true);
-
-
-      const results = await invoke('api_search_transcripts', { query }) as TranscriptSearchResult[];
-      setSearchResults(results);
+      const results = await invoke<TranscriptSearchResult[]>('api_search_transcripts', { query });
+      if (sequence === searchSequence.current) setSearchResults(results);
     } catch (error) {
       console.error('Error searching transcripts:', error);
-      setSearchResults([]);
     } finally {
-      setIsSearching(false);
+      if (sequence === searchSequence.current) setIsSearching(false);
     }
   };
 
@@ -310,8 +269,8 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
     <SidebarContext.Provider value={{
       currentMeeting,
       setCurrentMeeting,
-      sidebarItems,
       isCollapsed,
+      isNarrow,
       doodlePath,
       doodleDate,
       toggleCollapse,
@@ -319,7 +278,6 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
       setMeetings,
       isMeetingActive,
       setIsMeetingActive,
-      handleRecordingToggle,
       searchTranscripts,
       searchResults,
       isSearching,

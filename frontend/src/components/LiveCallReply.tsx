@@ -13,21 +13,22 @@ export function LiveCallReply({ reply }: { reply: CallReply }) {
     answer: '',
   }[reply.status];
   return (
-    <section aria-label="Suggested reply" className="space-y-2 rounded-lg bg-violet-50 p-3 text-sm text-gray-900">
-      {status && <p role="status">{status}</p>}
+    <section aria-label="Suggested reply" className="space-y-2 rounded-lg border border-[var(--bearings-control-line)] bg-[var(--bearings-lavender)] p-3 text-sm text-foreground">
+      {result && <h3 className="font-semibold text-primary">Suggested reply</h3>}
+      {status && <p role="status" className={reply.status === 'unavailable' ? 'text-destructive' : undefined}>{status}</p>}
       {result && <p className="font-medium">{result.advice}</p>}
-      {result?.followup && <p><strong>Ask next</strong> · {result.followup}</p>}
       {result?.sources.map(source => (
         <details key={source.id} className="text-xs">
-          <summary className="cursor-pointer break-words text-indigo-800">
+          <summary className="cursor-pointer break-words text-primary hover:underline">
             <FileText className="mr-1 inline" size={13} aria-hidden="true" />
             {source.name} · {source.heading || ('line ' + source.line)}
           </summary>
-          <blockquote className="mt-2 whitespace-pre-wrap break-words border-l-2 border-indigo-400 pl-2 text-gray-700">
+          <blockquote className="mt-2 whitespace-pre-wrap break-words border-l-2 border-primary bg-[var(--bearings-subtle-accent)] p-2 text-foreground">
             {source.excerpt}
           </blockquote>
         </details>
       ))}
+      {result?.followup && <p><strong>Ask next</strong> · {result.followup}</p>}
     </section>
   );
 }

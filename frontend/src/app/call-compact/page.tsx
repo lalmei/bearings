@@ -9,10 +9,18 @@ import { LiveCallNotes } from '@/components/LiveCallNotes';
 import { LiveCallReply } from '@/components/LiveCallReply';
 import { RecordingAudioInputs } from '@/components/RecordingAudioInputs';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
-import { COMPACT_CALL_CHANNEL, type CompactCallAction, type CompactCallSnapshot } from '@/lib/live-call';
+import { COMPACT_CALL_CHANNEL, formatCallTime, type CallReply, type CompactCallAction, type CompactCallSnapshot } from '@/lib/live-call';
+
+const replyStatus: Record<CallReply['status'], string> = {
+  checking: 'Checking…',
+  answer: 'Reply ready',
+  missing: 'Material needed',
+  incomplete: 'Evidence incomplete',
+  unavailable: 'Search unavailable',
+};
 
 export default function CompactCallHelper() {
-  const { isRecording, isPaused } = useRecordingState();
+  const { isRecording, isPaused, activeDuration } = useRecordingState();
   const [state, setState] = useState<CompactCallSnapshot | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -39,52 +47,76 @@ export default function CompactCallHelper() {
     connection.current?.postMessage({ action, meeting: state?.meeting });
   }
 
+  const activeReply = state?.active;
+  const recordingStatus = isPaused ? 'Recording paused' : isRecording ? 'Recording' : 'Recording off';
+
   return (
-    <main className="min-h-screen space-y-3 bg-gray-50 p-3 text-sm text-gray-900">
-      <header className="flex flex-wrap items-center justify-between gap-2">
+    <main aria-label="Bearings compact helper" className="flex h-dvh flex-col bg-muted text-sm text-foreground">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <Image src="/logo.svg" alt="Bearings" width={20} height={20} />
-          <span className="font-medium">{isPaused ? 'Recording paused' : isRecording ? '● Recording' : 'Recording off'}</span>
+          <Image src="/logo.svg" alt="" width={20} height={20} className="dark:invert" />
+          <div className={`flex items-center gap-1.5 font-semibold ${isRecording ? 'text-destructive' : 'text-muted-foreground'}`}>
+            {isRecording && <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--bearings-record-dot)]" />}
+            <span>{recordingStatus}</span>
+            {isRecording && activeDuration !== null && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span role="timer" aria-label="Elapsed recording time" className="tabular-nums">{formatCallTime(activeDuration)}</span>
+              </>
+            )}
+          </div>
         </div>
-        <Button variant="ghost" size="sm" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>{collapsed ? 'Expand' : 'Collapse'}</Button>
+        <Button variant="outline" size="sm" className="bg-card shadow-none" aria-controls="compact-call-body" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}>{collapsed ? 'Expand' : 'Collapse'}</Button>
       </header>
-      <RecordingAudioInputs />
-      {!collapsed && (
-        <div className="space-y-2 border-t pt-2">
-          {recap ? (
-            <>
-              <Button size="sm" variant="ghost" onClick={() => setRecap(false)}>Back to call</Button>
-              <LiveCallNotes notes={state?.notes ?? []} recap />
-            </>
-          ) : (
-            <>
-              {state?.active ? (
-                <button type="button" onClick={() => setExpanded(value => !value)} aria-expanded={expanded} className="w-full rounded bg-violet-50 px-2 py-1.5 text-left text-indigo-900 hover:bg-violet-100">
-                  <span className="block max-h-[4.5em] overflow-hidden">{state.active.heard}</span>
-                  <span className="block text-xs font-semibold" aria-live="polite">{state.active.status === 'checking' ? 'Checking…' : state.active.result ? 'Reply ready' : 'Lookup update'}</span>
+      <div className="shrink-0 border-b px-4 py-2">
+        <RecordingAudioInputs />
+      </div>
+      <div id="compact-call-body" hidden={collapsed} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
+        {recap ? (
+          <>
+            <Button size="sm" variant="outline" className="bg-card shadow-none" onClick={() => setRecap(false)}>Back to call</Button>
+            <LiveCallNotes notes={state?.notes ?? []} recap />
+          </>
+        ) : (
+          <>
+            {activeReply ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="ml-auto font-semibold text-primary" aria-live="polite">{replyStatus[activeReply.status]}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setExpanded(value => !value)}
+                  aria-controls="compact-call-reply"
+                  aria-expanded={expanded}
+                  className="rounded bg-[var(--bearings-highlight-bg)] px-1.5 py-1 text-left text-[var(--bearings-highlight-fg)] hover:underline"
+                >
+                  {activeReply.heard}
                 </button>
-              ) : <p className="text-gray-600">{state?.paused ? 'Suggestions paused' : isRecording ? 'Listening' : 'No active call'}</p>}
-              <div hidden={!expanded || !state?.active}>
-                {state?.active && <LiveCallReply reply={state.active} />}
-              </div>
-              <div className="flex flex-wrap gap-1">
-                {expanded && state?.active?.result && <>
-                  <Button variant="outline" size="sm" aria-pressed={state.pinned?.key === state.active.key} onClick={() => act('pin')}>{state.pinned?.key === state.active.key ? 'Pinned' : 'Pin'}</Button>
-                  <Button variant="outline" size="sm" onClick={() => act('save')}>{state.notes.some(note => note.kind === 'Saved suggestion' && note.key === state.active?.key) ? 'Saved to notes' : 'Save to notes'}</Button>
-                </>}
-                {Boolean(state?.queued) && <Button variant="outline" size="sm" onClick={() => { act('next'); setExpanded(true); }}>Next answer ({state?.queued})</Button>}
-                {state?.pinned && state.pinned.key !== state.active?.key && <Button variant="outline" size="sm" onClick={() => { act('pinned'); setExpanded(true); }}>Show pinned reply</Button>}
-                {state?.meeting && <>
-                  <Button variant="ghost" size="sm" aria-pressed={state.paused} onClick={() => act('pause')}>{state.paused ? 'Resume suggestions' : 'Pause suggestions'}</Button>
-                  <Button variant="ghost" size="sm" onClick={() => setRecap(true)}>Catch me up</Button>
-                </>}
-              </div>
-            </>
-          )}
-        </div>
-      )}
-      <Button variant="ghost" size="sm" onClick={() => invoke('call_helper_window', { compact: false }).catch(() => setError('Could not open the meeting window.'))}>Open meeting <ArrowUpRight size={14} /></Button>
-      {error && <p role="status" className="text-red-800">{error}</p>}
+              </>
+            ) : <p className="text-muted-foreground">{state?.paused ? 'Suggestions paused' : isRecording ? 'Listening' : 'No active call'}</p>}
+            <div id="compact-call-reply" hidden={!expanded || !activeReply}>
+              {activeReply && <LiveCallReply reply={activeReply} />}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {state && expanded && activeReply?.result && <>
+                <Button variant="outline" size="sm" className="bg-card shadow-none aria-pressed:bg-secondary aria-pressed:text-primary" aria-pressed={state.pinned?.key === activeReply.key} onClick={() => act('pin')}>{state.pinned?.key === activeReply.key ? 'Pinned' : 'Pin'}</Button>
+                <Button variant="outline" size="sm" className="bg-card shadow-none" onClick={() => act('save')}>{state.notes.some(note => note.kind === 'Saved suggestion' && note.key === activeReply.key) ? 'Saved to notes' : 'Save to notes'}</Button>
+              </>}
+              {Boolean(state?.queued) && <Button variant="outline" size="sm" className="bg-card shadow-none" onClick={() => { act('next'); setExpanded(true); }}>Next answer ({state?.queued})</Button>}
+              {state?.pinned && state.pinned.key !== activeReply?.key && <Button variant="outline" size="sm" className="bg-card shadow-none" onClick={() => { act('pinned'); setExpanded(true); }}>Show pinned reply</Button>}
+              {state?.meeting && <>
+                <Button variant="outline" size="sm" className="bg-card shadow-none aria-pressed:bg-secondary aria-pressed:text-primary" aria-pressed={state.paused} onClick={() => act('pause')}>{state.paused ? 'Resume suggestions' : 'Pause suggestions'}</Button>
+                <Button variant="outline" size="sm" className="bg-card shadow-none" onClick={() => setRecap(true)}>Catch me up</Button>
+              </>}
+            </div>
+          </>
+        )}
+      </div>
+      <footer className="shrink-0 border-t px-4 py-2.5">
+        <Button variant="outline" size="sm" className="bg-card shadow-none" onClick={() => invoke('call_helper_window', { compact: false }).catch(() => setError('Could not open the meeting window.'))}>Open meeting <ArrowUpRight size={14} aria-hidden="true" /></Button>
+        {error && <p role="status" className="mt-2 text-destructive">{error}</p>}
+      </footer>
     </main>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useReducer, startTransition, useEffect, useState, memo, type RefCallback } from "react";
+import { useCallback, useRef, useReducer, startTransition, useEffect, useState, memo, type ReactNode, type RefCallback, type RefObject } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
 import { useTranscriptStreaming } from "@/hooks/useTranscriptStreaming";
@@ -17,6 +17,8 @@ export interface VirtualizedTranscriptViewProps {
     highlight?: CallHighlight | null;
     onOpenHighlight?: () => void;
     inlineReplyRef?: RefCallback<HTMLDivElement>;
+    workspaceScrollRef?: RefObject<HTMLDivElement>;
+    emptyState?: ReactNode;
     /** Whether recording is in progress */
     isRecording?: boolean;
     /** Whether recording is paused */
@@ -79,6 +81,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
     highlight,
     onOpenHighlight,
     inlineReplyRef,
+    workspace = false,
 }: {
     id: string;
     timestamp: number;
@@ -90,8 +93,33 @@ const TranscriptSegment = memo(function TranscriptSegment({
     highlight?: CallHighlight | null;
     onOpenHighlight?: () => void;
     inlineReplyRef?: RefCallback<HTMLDivElement>;
+    workspace?: boolean;
 }) {
     const displayText = cleanStopWords(text) || (text.trim() === '' ? '[Silence]' : text);
+
+    if (workspace) return (
+        <article id={`segment-${id}`} className="bearings-live-turn" data-highlighted={Boolean(highlight)}>
+            <div className="flex items-center gap-2 text-xs">
+                <strong>{speakerLabel || 'Speaker'}</strong>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <time className="text-[var(--bearings-muted)]">{formatRecordingTime(timestamp).slice(1, -1)}</time>
+                    </TooltipTrigger>
+                    {confidence !== undefined && showConfidence && <TooltipContent>
+                        <ConfidenceIndicator confidence={confidence} showIndicator={showConfidence} />
+                    </TooltipContent>}
+                </Tooltip>
+            </div>
+            <p className="mt-1 leading-relaxed">
+                {highlight ? <>
+                    {text.slice(0, highlight.start)}
+                    <a href="#live-call-reply" onClick={onOpenHighlight}>{text.slice(highlight.start, highlight.end)}</a>
+                    {text.slice(highlight.end)}
+                </> : displayText}
+            </p>
+            {highlight && inlineReplyRef && <div className="mt-2 empty:hidden" ref={inlineReplyRef} />}
+        </article>
+    );
 
     return (
         <div id={`segment-${id}`} className={highlight ? "mb-3 rounded-r-md border-l-2 border-indigo-600 bg-violet-50 p-2" : "mb-3"}>
@@ -137,6 +165,8 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
     highlight,
     onOpenHighlight,
     inlineReplyRef,
+    workspaceScrollRef,
+    emptyState,
     isRecording = false,
     isPaused = false,
     isProcessing = false,
@@ -151,7 +181,9 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
     onLoadMore,
 }) => {
     // Create scroll ref first - shared between virtualizer and auto-scroll hook
-    const scrollRef = useRef<HTMLDivElement>(null);
+    const localScrollRef = useRef<HTMLDivElement>(null);
+    const scrollRef = workspaceScrollRef ?? localScrollRef;
+    const workspace = Boolean(workspaceScrollRef);
     // Ref for infinite scroll trigger element
     const loadMoreTriggerRef = useRef<HTMLDivElement>(null);
 
@@ -249,10 +281,10 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
     const useVirtualization = segments.length >= VIRTUALIZATION_THRESHOLD;
 
     return (
-        <div ref={scrollRef} className="flex flex-col h-full overflow-y-auto px-4 py-2">
+        <div ref={scrollRef} className={workspace ? "bearings-transcript-scroll" : "flex flex-col h-full overflow-y-auto px-4 py-2"}>
             {/* Recording Status Bar - Sticky at top, always visible when recording */}
             <AnimatePresence>
-                {isRecording && (
+                {isRecording && !workspace && (
                     <div className="sticky top-0 z-10 bg-white pb-2">
                         <RecordingStatusBar isPaused={isPaused} />
                     </div>
@@ -260,10 +292,10 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
             </AnimatePresence>
 
             {/* Content - add padding when recording to prevent overlap */}
-            <div className={isRecording ? 'pt-2' : ''}>
+            <div className={isRecording && !workspace ? 'pt-2' : ''}>
             {segments.length === 0 ? (
                 // Empty state
-                <motion.div
+                emptyState ?? <motion.div
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     className="text-center text-gray-500 mt-8"
@@ -315,6 +347,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                     }}
                                 >
                                     <TranscriptSegment
+                                        workspace={workspace}
                                         id={segment.id}
                                         timestamp={segment.timestamp}
                                         text={highlight?.turnId === segment.id ? segment.text : getDisplayText(segment)}
@@ -348,7 +381,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                     )}
 
                     {/* Listening indicator when recording */}
-                    {!isStopping && isRecording && !isPaused && !isProcessing && segments.length > 0 && (
+                    {!workspace && !isStopping && isRecording && !isPaused && !isProcessing && segments.length > 0 && (
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}
@@ -375,6 +408,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                     transition={{ duration: 0.15 }}
                                 >
                                     <TranscriptSegment
+                                        workspace={workspace}
                                         id={segment.id}
                                         timestamp={segment.timestamp}
                                         text={highlight?.turnId === segment.id ? segment.text : getDisplayText(segment)}
@@ -408,7 +442,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                     )}
 
                     {/* Listening indicator when recording */}
-                    {!isStopping && isRecording && !isPaused && !isProcessing && segments.length > 0 && (
+                    {!workspace && !isStopping && isRecording && !isPaused && !isProcessing && segments.length > 0 && (
                         <motion.div
                             initial={{ opacity: 0 }}
                             animate={{ opacity: 1 }}

@@ -1,26 +1,10 @@
-'use client';
-
-import React from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 
-interface MainContentProps {
-  children: React.ReactNode;
+export default function MainContent({ children }: { children: ReactNode }) {
+  const { isNarrow, isCollapsed } = useSidebar();
+  const setMain = useCallback((element: HTMLElement | null) => {
+    if (element) element.inert = isNarrow && !isCollapsed;
+  }, [isNarrow, isCollapsed]);
+  return <main ref={setMain} className="bearings-main-content">{children}</main>;
 }
-
-const MainContent: React.FC<MainContentProps> = ({ children }) => {
-  const { isCollapsed } = useSidebar();
-
-  return (
-    <main
-      className={`flex-1 min-w-0 overflow-hidden transition-all duration-300 ${
-        isCollapsed ? 'ml-16' : 'ml-64'
-      }`}
-    >
-      <div className="pl-8 min-w-0 w-full max-w-full overflow-hidden">
-        {children}
-      </div>
-    </main>
-  );
-};
-
-export default MainContent;

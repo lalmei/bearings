@@ -14,7 +14,7 @@ import { useRecordingStop } from '@/hooks/useRecordingStop';
  * - Main UI stop button
  *
  * It listens for the 'recording-stop-complete' event from Rust backend
- * and triggers the full post-processing flow (save to database and navigate)
+ * and triggers the post-processing and saves the meeting to the database
  * regardless of which page the user is currently on.
  */
 export function RecordingPostProcessingProvider({ children }: { children: React.ReactNode }) {

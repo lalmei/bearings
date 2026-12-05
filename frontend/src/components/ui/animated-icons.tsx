@@ -91,6 +91,17 @@ export const SearchIcon = svgIcon('search', (
   </>
 ));
 
+export const SidebarPanel = svgIcon('sidebar-panel', (
+  <>
+    <rect x="2.75" y="3.75" width="18.5" height="16.5" rx="2.75" />
+    <rect className="bearings-panel-fill" x="3.75" y="4.75" width="6" height="14.5"
+      rx="1" fill="currentColor" stroke="none" opacity=".16" />
+    <g className="bearings-panel-divider">
+      <path d="M9.5 4v16" />
+    </g>
+  </>
+));
+
 export const X = svgIcon('x', (
   <>
     <path d="M18 6 6 18" />

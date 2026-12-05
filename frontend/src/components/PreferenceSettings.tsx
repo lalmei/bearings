@@ -1,12 +1,36 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { Switch } from "./ui/switch"
 import { FolderOpen } from "lucide-react"
 import { invoke } from "@tauri-apps/api/core"
 import { useConfig, NotificationSettings } from "@/contexts/ConfigContext"
+import { AppearanceSelect } from "@/components/AppearanceSelect"
 
 export function PreferenceSettings() {
+  const appearanceId = useId();
+
+  return (
+    <div className="space-y-6">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
+        <div>
+          <label htmlFor={appearanceId} className="mb-2 block text-lg font-semibold">Appearance</label>
+          <p id={`${appearanceId}-description`} className="text-sm text-muted-foreground">
+            System follows your device appearance.
+          </p>
+        </div>
+        <AppearanceSelect
+          id={appearanceId}
+          descriptionId={`${appearanceId}-description`}
+          className="min-w-28 px-3 py-2"
+        />
+      </section>
+      <GeneralPreferences />
+    </div>
+  );
+}
+
+function GeneralPreferences() {
   const {
     notificationSettings,
     storageLocations,
@@ -113,20 +137,20 @@ export function PreferenceSettings() {
   return (
     <div className="space-y-6">
       {/* Notifications Section */}
-      <div className="bg-white rounded-lg border border-gray-200 p-6 shadow-sm">
+      <div className="rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">Notifications</h3>
-            <p className="text-sm text-gray-600">Enable or disable notifications of start and end of meeting</p>
+            <h3 className="mb-2 text-lg font-semibold">Notifications</h3>
+            <p className="text-sm text-muted-foreground">Enable or disable notifications of start and end of meeting</p>
           </div>
           <Switch checked={notificationsEnabledValue} onCheckedChange={setNotificationsEnabled} />
         </div>
       </div>
 
       {/* Data Storage Locations Section */}
-      <div className="bg-white rounded-lg border border-gray-200 p-6 shadow-sm">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">Data Storage Locations</h3>
-        <p className="text-sm text-gray-600 mb-6">
+      <div className="rounded-lg border bg-card p-6 text-card-foreground shadow-sm">
+        <h3 className="mb-4 text-lg font-semibold">Data Storage Locations</h3>
+        <p className="mb-6 text-sm text-muted-foreground">
           View and access where Bearings stores your data
         </p>
 
@@ -162,14 +186,14 @@ export function PreferenceSettings() {
           </div> */}
 
           {/* Recordings Location */}
-          <div className="p-4 border rounded-lg bg-gray-50">
+          <div className="rounded-lg border bg-muted p-4">
             <div className="font-medium mb-2">Meeting Recordings</div>
-            <div className="text-sm text-gray-600 mb-3 break-all font-mono text-xs">
+            <div className="mb-3 break-all font-mono text-xs text-muted-foreground">
               {storageLocations?.recordings || 'Loading...'}
             </div>
             <button
               onClick={() => handleOpenFolder('recordings')}
-              className="flex items-center gap-2 px-3 py-2 text-sm border border-gray-300 rounded-md hover:bg-gray-100 transition-colors"
+              className="flex items-center gap-2 rounded-md border border-input px-3 py-2 text-sm transition-colors hover:bg-accent"
             >
               <FolderOpen className="w-4 h-4" />
               Open Folder
@@ -177,8 +201,8 @@ export function PreferenceSettings() {
           </div>
         </div>
 
-        <div className="mt-4 p-3 bg-blue-50 rounded-md">
-          <p className="text-xs text-blue-800">
+        <div className="mt-4 rounded-md bg-secondary p-3">
+          <p className="text-xs text-secondary-foreground">
             <strong>Note:</strong> Database and models are stored together in your application data directory for unified management.
           </p>
         </div>

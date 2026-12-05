@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import Image from 'next/image';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
-import { Minimize2, Pin } from 'lucide-react';
+import { Pin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { LiveCallNotes } from '@/components/LiveCallNotes';
 import { LiveCallReply } from '@/components/LiveCallReply';
@@ -29,12 +29,14 @@ type Request = NonNullable<ReturnType<typeof prepareCallTurn>> & { key: string; 
 type CallHelperView = 'reply' | 'notes' | 'recap';
 
 export function CallHelper({
-  onHighlight, view, setView, inlineReplyAnchor,
+  onHighlight, view, setView, inlineReplyAnchor, materialsAnchor, notesAnchor,
 }: {
   onHighlight: (highlight: CallHighlight | null) => void;
   view: CallHelperView;
   setView: (view: CallHelperView) => void;
   inlineReplyAnchor?: HTMLDivElement | null;
+  materialsAnchor: HTMLDivElement | null;
+  notesAnchor: HTMLElement | null;
 }) {
   const { transcripts: allTranscripts } = useTranscripts();
   const { isRecording, isPaused, isStopping, recordingId } = useRecordingState();
@@ -314,7 +316,7 @@ export function CallHelper({
   const replyPanel = (
     <div id="live-call-reply" hidden={view !== 'reply'} className="space-y-2">
       {presentation ? <LiveCallReply reply={presentation} /> : (
-        <p role="status" className="text-gray-600">{!localCaptions ? 'Choose local Whisper or Parakeet for live suggestions.' : paused ? 'Suggestions paused. Notes continue.' : model === null ? 'The Built-in AI model is unavailable.' : transcripts.length ? 'Listening' : 'No suggestions yet'}</p>
+        <p role="status" className="bearings-helper-status">{!localCaptions ? 'Choose local Whisper or Parakeet for live suggestions.' : paused ? 'Suggestions paused. Notes continue.' : model === null ? 'The Built-in AI model is unavailable.' : transcripts.length ? 'Listening' : 'No suggestions yet'}</p>
       )}
       {model === null && <Button variant="ghost" size="sm" onClick={() => setModelRetry(value => value + 1)}>Check model again</Button>}
       <div className="flex flex-wrap gap-1">
@@ -325,51 +327,55 @@ export function CallHelper({
         {queue.length > 0 && <Button variant="outline" size="sm" onClick={() => act('next')}>Next answer ({queue.length})</Button>}
         {pinned && pinned.key !== active?.key && <Button variant="outline" size="sm" onClick={() => act('pinned')}>Show pinned reply</Button>}
       </div>
-      {openPoint && <p><strong>Still to cover</strong><br />{openPoint.text}</p>}
+      {openPoint && <p className="border-t pt-2"><strong>Still to cover</strong><br />{openPoint.text}</p>}
     </div>
+  );
+  const materials = (
+    <details className="bearings-materials">
+      <summary>{project ? project + ' · ' : ''}{files.length ? files.length + ' linked ' + (files.length === 1 ? 'material' : 'materials') : 'Linked materials'}</summary>
+      <div className="bearings-materials-menu">
+        <label className="block">Link material for this call
+          <input className="mt-1 block max-w-full" type="file" multiple accept=".txt,.md,.tex,.csv,.tsv" onChange={event => void loadFiles(event)} />
+        </label>
+        <label className="mt-2 block">Link project folder
+          <input className="mt-1 block max-w-full" type="file" ref={allowDirectorySelection} onChange={event => void loadFiles(event, true)} />
+        </label>
+        {files.length > 0 && <p className="mt-2">{files.map(file => file.name).join(', ')}{' '}
+          <button className="underline" type="button" onClick={() => { epoch.current++; pending.current = []; setChecking(null); setActive(null); setPinned(null); setQueue([]); setFiles([]); setProject(undefined); }}>Remove links</button>
+        </p>}
+        {fileError && <p role="status" className="bearings-helper-error mt-2">{fileError}</p>}
+      </div>
+    </details>
   );
   return (
     <section id="live-call-helper" aria-label="Call helper" className="w-full min-w-0 space-y-3 p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 font-semibold"><Image src="/logo.svg" alt="" width={20} height={20} />Call helper</h2>
-        {recording && <div className="flex gap-1">
-          <Button variant="outline" size="sm" onClick={() => act('pause')} aria-pressed={paused}>{paused ? 'Resume suggestions' : 'Pause suggestions'}</Button>
-          <Button variant="ghost" size="sm" onClick={() => invoke('call_helper_window', { compact: true }).catch(() => setFileError('Could not open the compact helper.'))}><Minimize2 size={14} />Compact</Button>
-        </div>}
+        <h2 className="flex items-center gap-2 text-[15px] font-semibold">
+          <Image className="bearings-mark" src="/logo.svg" alt="" width={20} height={20} />Call helper
+        </h2>
+        <Button variant="outline" size="sm" disabled={!recording} onClick={() => act('pause')} aria-pressed={paused}>
+          {paused ? 'Resume suggestions' : 'Pause suggestions'}
+        </Button>
       </div>
-      <details className="rounded-md border p-2">
-        <summary className="cursor-pointer font-medium">Linked materials{files.length ? ' · ' + files.length : ''}</summary>
-        <label className="mt-2 block text-xs">Link material for this call
-          <input className="mt-1 block max-w-full" type="file" multiple accept=".txt,.md,.tex,.csv,.tsv" onChange={event => void loadFiles(event)} />
-        </label>
-        <label className="mt-2 block text-xs">Link project folder
-          <input className="mt-1 block max-w-full" ref={allowDirectorySelection} type="file" onChange={event => void loadFiles(event, true)} />
-        </label>
-        {project && <p className="mt-2 break-words text-xs font-medium">Active project · {project}</p>}
-        {files.length > 0 && <p className="mt-2 break-words text-xs">{files.map(file => file.name).join(', ')}{' '}
-          <button className="underline" type="button" onClick={() => { epoch.current++; pending.current = []; setChecking(null); setActive(null); setPinned(null); setQueue([]); setFiles([]); setProject(undefined); }}>Remove links</button>
-        </p>}
-      </details>
-      {fileError && <p role="status" className="text-sm text-red-800">{fileError}</p>}
-      {recording && (
-        <>
-          <div className="flex flex-wrap gap-1 border-b pb-1">
-            <Button variant="ghost" size="sm" aria-pressed={view === 'reply'} onClick={() => setView('reply')}>Reply</Button>
-            <Button variant="ghost" size="sm" aria-pressed={view === 'notes'} onClick={() => setView('notes')}>Notes</Button>
-            <Button variant="ghost" size="sm" aria-pressed={view === 'recap'} onClick={() => setView('recap')}>Catch me up</Button>
+      {materialsAnchor && createPortal(materials, materialsAnchor)}
+      {inlineReplyAnchor ? createPortal(replyPanel, inlineReplyAnchor) : replyPanel}
+      {notesAnchor && view !== 'reply' && createPortal(
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2>{view === 'recap' ? 'Catch me up' : 'Notes'}</h2>
+            {view === 'recap' && <Button variant="outline" size="sm" onClick={() => setView('reply')}>Back to call</Button>}
           </div>
-          {inlineReplyAnchor ? createPortal(replyPanel, inlineReplyAnchor) : replyPanel}
-          {view !== 'reply' && <LiveCallNotes notes={notes} recap={view === 'recap'} />}
-          {finalModel && <label className="flex items-center gap-2 text-xs text-gray-600">
-            <input type="checkbox" checked={finalEnabled} onChange={event => {
-              const checked = event.target.checked;
-              if (setCallHelperFinalPass(checked ? finalModel : undefined)) setFinalEnabled(checked);
-              else setFileError('Wait for recording to start, then try again.');
-            }} />
-            Final transcript with Whisper {finalModel}
-          </label>}
-        </>
+          <LiveCallNotes notes={notes} recap={view === 'recap'} />
+        </div>, notesAnchor,
       )}
+      {recording && finalModel && <label className="flex items-center gap-2 text-xs text-[var(--bearings-muted)]">
+        <input type="checkbox" checked={finalEnabled} onChange={event => {
+          const checked = event.target.checked;
+          if (setCallHelperFinalPass(checked ? finalModel : undefined)) setFinalEnabled(checked);
+          else setFileError('Wait for recording to start, then try again.');
+        }} />
+        Final transcript with Whisper {finalModel}
+      </label>}
     </section>
   );
 }

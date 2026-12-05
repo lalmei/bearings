@@ -41,7 +41,11 @@ interface RecordingState {
   statusMessage?: string;  // Optional message for current status
 }
 
+type RecordingControlAction = 'start' | 'stop' | 'pause' | 'resume';
+
 interface RecordingStateContextType extends RecordingState {
+  pendingControl: RecordingControlAction | null;
+  runControlAction: (action: RecordingControlAction, run: () => Promise<void>) => Promise<void>;
   // NEW: Setters for status management
   setStatus: (status: RecordingStatus, message?: string) => void;
 
@@ -72,6 +76,22 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
     status: RecordingStatus.IDLE,  // NEW: Initialize with IDLE status
     statusMessage: undefined,       // NEW: No message initially
   });
+
+  // The header and dock share the same native capture controls. Serialize their
+  // clicks even when a second click arrives before React has rendered the first.
+  const [pendingControl, setPendingControl] = useState<RecordingControlAction | null>(null);
+  const controlBusy = useRef(false);
+  const runControlAction = useCallback(async (action: RecordingControlAction, run: () => Promise<void>) => {
+    if (controlBusy.current) return;
+    controlBusy.current = true;
+    setPendingControl(action);
+    try {
+      await run();
+    } finally {
+      controlBusy.current = false;
+      setPendingControl(null);
+    }
+  }, []);
 
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const recordingGeneration = useRef(0);
@@ -384,12 +404,14 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
   // NEW: Computed helpers from status
   const contextValue = useMemo(() => ({
     ...state,
+    pendingControl,
+    runControlAction,
     setStatus,
     isStopping: state.status === RecordingStatus.STOPPING,
     isProcessing: state.status === RecordingStatus.PROCESSING_TRANSCRIPTS,
     isSaving: state.status === RecordingStatus.SAVING,
     isStartingRecording: state.status === RecordingStatus.STARTING,
-  }), [state, setStatus]);
+  }), [state, pendingControl, runControlAction, setStatus]);
 
   return (
     <RecordingStateContext.Provider value={contextValue}>

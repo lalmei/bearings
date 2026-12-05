@@ -66,13 +66,13 @@ interface UseRecordingStopReturn {
 
 /**
  * Custom hook for managing recording stop lifecycle.
- * Handles the complex stop sequence: transcription wait → buffer flush → SQLite save → navigation.
+ * Handles the complex stop sequence: transcription wait → buffer flush → SQLite save.
  *
  * Features:
  * - Transcription completion polling (60s max, 500ms interval)
  * - Transcript buffer flush coordination
  * - SQLite meeting save with folder_path from sessionStorage
- * - Auto-navigation to meeting details
+ * - Keep the completed transcript in view with a link to the saved meeting
  * - Toast notifications for success/error
  * - Window exposure for Rust callbacks
  */
@@ -93,7 +93,6 @@ export function useRecordingStop(
   const {
     transcriptsRef,
     flushBuffer,
-    clearTranscripts,
     meetingTitle,
     markMeetingAsSaved,
   } = useTranscripts();
@@ -101,8 +100,6 @@ export function useRecordingStop(
   const {
     refetchMeetings,
     setCurrentMeeting,
-    setMeetings,
-    meetings,
     setIsMeetingActive,
   } = useSidebar();
 
@@ -373,20 +370,14 @@ export function useRecordingStop(
             action: {
               label: 'View Meeting',
               onClick: () => {
-                router.push(`/meeting-details?id=${meetingId}`);
+                router.push(`/meeting-details?id=${meetingId}&source=${finalModel ? "call-helper" : "recording"}`);
               }
             },
             duration: 10000,
           });
 
-          // Auto-navigate after a short delay with source parameter
-          setTimeout(() => {
-            router.push(`/meeting-details?id=${meetingId}&source=${finalModel ? "call-helper" : "recording"}`);
-            clearTranscripts()
-
-            // Reset to IDLE after navigation
-            setStatus(RecordingStatus.IDLE);
-          }, 2000);
+          // Leave the completed transcript in place until the next recording starts.
+          setStatus(RecordingStatus.IDLE);
         } catch (saveError) {
           console.error('Failed to save meeting to database:', saveError);
           setStatus(RecordingStatus.ERROR, saveError instanceof Error ? saveError.message : 'Unknown error');
@@ -418,13 +409,10 @@ export function useRecordingStop(
     setStatus,
     transcriptsRef,
     flushBuffer,
-    clearTranscripts,
     meetingTitle,
     markMeetingAsSaved,
     refetchMeetings,
     setCurrentMeeting,
-    setMeetings,
-    meetings,
     setIsMeetingActive,
     router,
   ]);

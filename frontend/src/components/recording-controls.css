@@ -1,0 +1,134 @@
+.recording-dock {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.recording-pill {
+  --pill-morph: 360ms cubic-bezier(.2, .75, .25, 1);
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  width: min(100%, 68px);
+  height: 52px;
+  padding: 4px;
+  border: 1px solid var(--bearings-pill-border);
+  border-radius: 999px;
+  background: var(--bearings-pill-bg);
+  color: var(--bearings-pill-fg);
+  box-shadow: 0 7px 18px var(--bearings-pill-shadow);
+  transition: width var(--pill-morph);
+}
+
+.recording-pill:not([data-phase="idle"]) { width: min(100%, 382px); }
+
+.recording-pill:has(.recording-primary:focus-visible) {
+  outline: 2px solid var(--bearings-indigo);
+  outline-offset: 3px;
+}
+
+.recording-primary {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  flex: 0 0 42px;
+  margin-inline-start: 8px;
+  height: 42px;
+  border-radius: 50%;
+  color: var(--bearings-pill-fg);
+  transition: margin-inline-start var(--pill-morph), background-color 220ms 45ms, color 220ms 45ms;
+}
+
+.recording-primary:focus-visible { outline: none; }
+.recording-primary:hover { background: var(--bearings-pill-hover); }
+.recording-primary[aria-disabled="true"] { cursor: default; }
+
+.recording-pill:not([data-phase="idle"]) .recording-primary {
+  margin-inline-start: 0;
+  background: var(--bearings-pill-button-bg);
+  color: var(--bearings-pill-button-fg);
+}
+
+.recording-pill:not([data-phase="idle"]) .recording-primary:hover { background: var(--bearings-pill-button-hover); }
+
+.recording-primary svg {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform: scale(.72);
+  transition: opacity 170ms, transform 230ms;
+}
+
+.recording-pill[data-phase="idle"] [data-capture-icon="idle"],
+.recording-pill:not([data-phase="idle"]) [data-capture-icon="stop"] {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.recording-details {
+  position: absolute;
+  inset: 4px 14px 4px 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-6px);
+  transition: opacity 130ms, transform 180ms;
+}
+
+.recording-pill:not([data-phase="idle"]) .recording-details {
+  opacity: 1;
+  transform: translateX(0);
+  transition: opacity 230ms 80ms, transform 260ms 70ms;
+}
+
+.recording-wave {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  place-items: center;
+  overflow: hidden;
+}
+
+.recording-wave span {
+  width: min(55%, 2px);
+  min-width: 1px;
+  border-radius: 2px;
+  background: currentColor;
+  transition: height 160ms;
+}
+
+.recording-pill[data-phase="paused"] .recording-wave { opacity: .35; }
+
+.recording-elapsed {
+  min-width: 31px;
+  color: var(--bearings-pill-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.recording-dock .recording-device-error {
+  width: min(100%, 382px);
+  margin-bottom: 10px;
+  padding-right: 32px;
+  background: var(--bearings-control);
+}
+
+.recording-control-status {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  font-size: 12px;
+  color: var(--bearings-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recording-pill, .recording-primary, .recording-primary svg, .recording-details,
+  .recording-pill:not([data-phase="idle"]) .recording-details, .recording-wave span { transition: none; }
+}

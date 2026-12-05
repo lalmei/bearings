@@ -45,3 +45,28 @@ test(`admitted shutdown preserves later processing, recovered=${recovered}`, asy
   expect(handlers.has('recording-shutdown-progress')).toBe(false);
 });
 }
+
+test('pause and stop controls serialize native commands across the header and dock', async () => {
+  backendActive = false;
+  let state: ReturnType<typeof useRecordingState>;
+  function Controls() { state = useRecordingState(); return null; }
+  let view: ReturnType<typeof create>;
+  let finishPause!: () => void;
+  let pauseCommand!: Promise<void>;
+  const stop = mock(async () => {});
+  try {
+    await act(async () => { view = create(<RecordingStateProvider><Controls /></RecordingStateProvider>); });
+    await act(async () => {
+      pauseCommand = state!.runControlAction('pause', () => new Promise<void>(resolve => { finishPause = resolve; }));
+      await state!.runControlAction('stop', stop);
+    });
+    expect(stop).not.toHaveBeenCalled();
+    expect(state!.pendingControl).toBe('pause');
+    await act(async () => { finishPause(); await pauseCommand; });
+    expect(state!.pendingControl).toBeNull();
+    await act(async () => { await state!.runControlAction('stop', stop); });
+    expect(stop).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(async () => { view!.unmount(); });
+  }
+});

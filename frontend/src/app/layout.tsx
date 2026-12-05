@@ -4,6 +4,8 @@ import './globals.css'
 import { metadata } from './metadata'
 import { Source_Sans_3 } from 'next/font/google'
 import Sidebar from '@/components/Sidebar'
+import { ThemeBootstrap, ThemeProvider } from '@/contexts/ThemeContext'
+import './workspace.css'
 import { SidebarProvider } from '@/components/Sidebar/SidebarProvider'
 import MainContent from '@/components/MainContent'
 import { Toaster, toast } from 'sonner'
@@ -66,10 +68,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const pathname = usePathname();
   if (pathname === '/call-compact' || pathname === '/call-compact.html') {
     return (
-      <html lang="en">
-        <head><title>Bearings · Call helper</title></head>
+      <html lang="en" suppressHydrationWarning>
+        <head><ThemeBootstrap /><title>Bearings · Call helper</title></head>
         <body className={`${sourceSans3.variable} font-sans antialiased`}>
-          <RecordingStateProvider>{children}</RecordingStateProvider>
+          <ThemeProvider><RecordingStateProvider>{children}</RecordingStateProvider></ThemeProvider>
         </body>
       </html>
     );
@@ -245,11 +247,13 @@ function MainLayout({
   }
 
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
+        <ThemeBootstrap />
         <title>{String(metadata.title)}</title>
       </head>
       <body className={`${sourceSans3.variable} font-sans antialiased`}>
+        <ThemeProvider>
         <RecordingStateProvider>
           <TranscriptProvider>
             <ConfigProvider>
@@ -267,7 +271,7 @@ function MainLayout({
                             {showOnboarding ? (
                               <OnboardingFlow onComplete={handleOnboardingComplete} />
                             ) : (
-                              <div className="flex">
+                              <div className="bearings-shell">
                                 <Sidebar />
                                 <MainContent>{children}</MainContent>
                               </div>
@@ -292,6 +296,7 @@ function MainLayout({
         </RecordingStateProvider>
 
         <Toaster position="bottom-center" richColors closeButton />
+        </ThemeProvider>
       </body>
     </html>
   )

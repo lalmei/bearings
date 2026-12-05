@@ -31,10 +31,10 @@ export function RecordingAudioInputs() {
           <div className="inline-flex items-center gap-2" key={name}>
             <Icon size={14} aria-hidden="true" />
             <span className="font-medium">{name}</span>
-            <span aria-hidden="true" className="h-1.5 w-8 overflow-hidden rounded-full bg-gray-200">
-              <span className="block h-full rounded-full bg-emerald-700" style={{ width: `${status === 'receiving' ? (input?.level ?? 0) * 100 : 0}%` }} />
+            <span aria-hidden="true" className="h-1.5 w-8 overflow-hidden rounded-full bg-[var(--bearings-level-track)]">
+              <span className="block h-full rounded-full bg-[var(--bearings-level-fill)]" style={{ width: `${status === 'receiving' ? (input?.level ?? 0) * 100 : 0}%` }} />
             </span>
-            <span className={status === 'unavailable' ? 'text-red-800' : status === 'receiving' ? 'text-emerald-800' : 'text-gray-600'}>
+            <span className={status === 'unavailable' ? 'text-[var(--bearings-record-fg)]' : status === 'receiving' ? 'text-[var(--bearings-positive)]' : 'text-[var(--bearings-muted)]'}>
               {labels[status]}
             </span>
           </div>

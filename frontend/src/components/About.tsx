@@ -112,9 +112,10 @@ export function About() {
                 </p>
             </div>
 
-            <p className="text-center text-sm text-gray-600">
-                Support options are coming soon.
-            </p>
+            <section className="text-center" aria-labelledby="about-feedback-heading">
+                <h2 id="about-feedback-heading" className="text-base font-semibold text-foreground">Feedback and support</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Feedback and support options are coming soon.</p>
+            </section>
 
             {/* Footer - Compact */}
             <div className="pt-2 border-t border-gray-200 text-center">
