@@ -112,13 +112,6 @@ export function About() {
                 <p className="mt-1 text-sm text-muted-foreground">Feedback and support options are coming soon.</p>
             </section>
 
-            {/* Footer - Compact */}
-            <div className="pt-2 border-t border-gray-200 text-center">
-                <p className="text-xs text-gray-400">
-                    Built by Zackriya Solutions
-                </p>
-            </div>
-
             {/* Update Dialog */}
             <UpdateDialog
                 open={showUpdateDialog}

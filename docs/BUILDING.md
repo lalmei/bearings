@@ -1,6 +1,6 @@
 # Building Bearings from Source
 
-To build and run the Bearings desktop app on Apple silicon, follow the [Bearings desktop setup](#bearings-desktop-setup-apple-silicon). The shared build notes and platform sections cover the underlying Meetily build configuration.
+To build and run the Bearings desktop app on Apple silicon, follow the [Bearings desktop setup](#bearings-desktop-setup-apple-silicon). The shared build notes and platform sections cover the standard desktop build.
 
 ## Build Notes
 

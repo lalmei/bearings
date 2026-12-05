@@ -63,6 +63,5 @@ desktop app’s transcription, storage, and summary pipeline.
 
 ## Upstream and license
 
-Bearings is based on [Meetily](https://github.com/Zackriya-Solutions/meetily)
-by Zackriya Solutions. See the [MIT license](LICENSE.md) for source licensing
-and copyright.
+Bearings is based on Meetily. See the [MIT license](LICENSE.md) for source
+licensing and copyright.

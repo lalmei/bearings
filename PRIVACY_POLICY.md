@@ -59,10 +59,7 @@ We will notify users of any material changes to this privacy policy through:
 
 ## Contact Us
 
-Upstream Meetily contact channels:
-- **GitHub Issues**: [Create an issue](https://github.com/Zackriya-Solutions/meeting-minutes/issues)
-- **Email**: [Contact form](https://www.zackriya.com/service-interest-form/)
-- **Community**: [Discord](https://discord.gg/crRymMQBFH)
+Bearings feedback and support options are coming soon.
 
 ## Open Source Commitment
 
