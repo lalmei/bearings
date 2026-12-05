@@ -1,0 +1,455 @@
+<style>
+#bearings-mock { color-scheme:light; --ink:#212038; --muted:#66647a; --line:#e5e3ec; --indigo:#5143a5; --lavender:#f0ecff; font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--ink); }
+#bearings-mock * { box-sizing:border-box; }
+#bearings-mock [hidden] { display:none !important; }
+#bearings-mock button,#bearings-mock select { font:inherit; color:inherit; }
+#bearings-mock button { background:white; border:1px solid var(--line); border-radius:8px; padding:6px 10px; cursor:pointer; }
+#bearings-mock button:hover { border-color:#a39acb; }
+#bearings-mock button:focus-visible,#bearings-mock select:focus-visible { outline:2px solid var(--indigo); outline-offset:2px; }
+#bearings-mock button:disabled { opacity:.55; cursor:default; }
+#bearings-mock button[aria-pressed="true"] { background:var(--lavender); color:var(--indigo); }
+#bearings-mock i, #bearings-mock svg { width:15px; height:15px; vertical-align:-2px; display:inline-block; }
+#bearings-mock .demo,#bearings-mock .row,#bearings-mock .buttons { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+#bearings-mock .demo { padding:8px 0 12px; font-size:12px; color:light-dark(#565269,#e4dff3); color-scheme:light dark; }
+#bearings-mock .demo button,#bearings-mock .demo select { color:#514c66; }
+#bearings-mock .demo select { max-width:100%; background:white; border:1px solid var(--line); border-radius:6px; padding:4px; }
+#bearings-mock .window { container-type:inline-size; background:white; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+#bearings-mock .titlebar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:11px 16px; border-bottom:1px solid var(--line); background:#f9f8fc; }
+#bearings-mock .brand { font-weight:650; }
+#bearings-mock .logo { width:20px; height:20px; vertical-align:middle; }
+#bearings-mock .lights { margin-right:6px; display:flex; gap:5px; }
+#bearings-mock .lights span { width:8px; height:8px; border-radius:50%; background:#e2b6bc; }
+#bearings-mock .lights span:nth-child(2) { background:#e8cf9d; }
+#bearings-mock .lights span:nth-child(3) { background:#b4d5c1; }
+#bearings-mock .frame { display:grid; grid-template-columns:auto minmax(0,1fr); }
+#bearings-mock .sidebar { width:154px; padding:20px 12px; background:#f8f7fb; border-right:1px solid var(--line); }
+#bearings-mock .sidebar p { padding:7px 8px; margin:5px 0; font-size:12px; }
+#bearings-mock .current { background:#ebe7f8; border-radius:7px; font-weight:650; }
+#bearings-mock h1,#bearings-mock h2,#bearings-mock h3,#bearings-mock p { margin:0; }
+#bearings-mock h1 { font-size:clamp(20px,3vw,26px); line-height:1.15; letter-spacing:-.55px; }
+#bearings-mock h2 { font-size:15px; }
+#bearings-mock h3 { font-size:13px; }
+#bearings-mock .heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:20px 18px 13px; }
+#bearings-mock .project { font-size:12px; color:var(--muted); margin-top:5px; }
+#bearings-mock .record { color:#92283c; font-size:12px; font-weight:600; }
+#bearings-mock .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; background:#bd3850; vertical-align:1px; }
+#bearings-mock .audio-inputs { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; padding:0 18px 11px; }
+#bearings-mock .compact .audio-inputs { padding:8px 16px; background:#f9f8fc; border-bottom:1px solid var(--line); }
+#bearings-mock .audio-input { display:inline-flex; align-items:center; gap:6px; font-size:12px; }
+#bearings-mock .audio-input strong { font-weight:650; }
+#bearings-mock .audio-state { color:var(--muted); }
+#bearings-mock .audio-input[data-state="Receiving"] .audio-state { color:#286149; }
+#bearings-mock .audio-input[data-state="Unavailable"] .audio-state { color:#92283c; }
+#bearings-mock .input-level { width:26px; height:5px; border-radius:3px; background:#e4e1ec; }
+#bearings-mock .input-level::before { content:""; display:block; width:var(--signal,0%); height:100%; border-radius:inherit; background:#3c805e; }
+#bearings-mock .stop { color:#92283c; }
+#bearings-mock .tabs { padding:0 18px; border-bottom:1px solid var(--line); display:flex; gap:14px; }
+#bearings-mock .tabs button { border:0; border-radius:0; padding:8px 0; background:transparent; color:var(--muted); }
+#bearings-mock .tabs button[aria-pressed="true"] { border-bottom:2px solid var(--indigo); color:var(--indigo); font-weight:650; }
+#bearings-mock .live-grid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); }
+#bearings-mock .transcript { padding:16px 15px 24px 18px; }
+#bearings-mock .turn { border-left:2px solid transparent; padding:8px 9px 9px 12px; margin:0 0 5px; }
+#bearings-mock .turn strong { font-size:12px; }
+#bearings-mock time,#bearings-mock .quiet { color:var(--muted); font-size:12px; }
+#bearings-mock .turn time { margin-left:7px; }
+#bearings-mock .turn p { margin-top:3px; }
+#bearings-mock .turn.active { background:#f7f4ff; border-left-color:var(--indigo); border-radius:0 8px 8px 0; }
+#bearings-mock button.phrase { padding:0 2px; border:0; background:#e5ddff; border-radius:3px; color:#382d80; text-align:left; font:inherit; }
+#bearings-mock .helper { padding:16px 14px; border-left:1px solid var(--line); background:#fcfbfe; }
+#bearings-mock .helper-head { justify-content:space-between; margin-bottom:10px; }
+#bearings-mock .reply { background:var(--lavender); border-radius:10px; padding:13px; }
+#bearings-mock .reply h3 { color:#45368b; margin-bottom:6px; }
+#bearings-mock .answer-text { font-size:15px; line-height:1.48; font-weight:550; margin-bottom:10px; }
+#bearings-mock .scope { font-size:12px; color:var(--muted); margin-top:8px; }
+#bearings-mock button.source { padding:0; background:transparent; border:0; border-radius:0; color:#463687; text-align:left; text-decoration:underline; font-size:12px; }
+#bearings-mock .reply .buttons { margin-top:12px; font-size:12px; }
+#bearings-mock .open-point { margin-top:12px; padding:10px 1px; border-top:1px solid var(--line); }
+#bearings-mock .open-point p { font-size:13px; margin-top:4px; }
+#bearings-mock .pane { padding:17px 18px 24px; }
+#bearings-mock .pane > p { margin:8px 0; }
+#bearings-mock .pane li { margin:7px 0; }
+#bearings-mock .pane h3 { margin:15px 0 5px; }
+#bearings-mock .pane-head { justify-content:space-between; }
+#bearings-mock blockquote { border-left:2px solid var(--indigo); background:#f7f4ff; margin:12px 0; padding:12px; }
+#bearings-mock .compact { max-width:430px; margin:0 auto; background:#f9f8fc; border:1px solid var(--line); border-radius:13px; overflow:hidden; }
+#bearings-mock .compact-body { padding:12px 16px; }
+#bearings-mock .compact-body>p,#bearings-mock .compact-body>.buttons,#bearings-mock .compact-body>.reply { margin-top:8px; }
+#bearings-mock .compact-meta { justify-content:space-between; }
+#bearings-mock .ready { color:var(--indigo); font-weight:650; }
+@container (max-width:855px) {
+  #bearings-mock .sidebar { display:none; }
+  #bearings-mock .sidebar.reveal { display:block; }
+  #bearings-mock .frame:has(.sidebar.reveal) { display:block; }
+  #bearings-mock .sidebar.reveal { width:auto; }
+}
+@container (max-width:610px) {
+  #bearings-mock .live-grid { display:flex; flex-direction:column; }
+  #bearings-mock .transcript { display:contents; }
+  #bearings-mock .turn { margin:4px 12px; }
+  #bearings-mock .helper { margin:0 12px; padding:9px 0 12px; border:0; background:white; }
+  #bearings-mock .turn[data-turn="3"],#bearings-mock .turn[data-turn="4"] { order:1; }
+  #bearings-mock .live-grid[data-anchor="4"] .helper { order:2; }
+}
+</style>
+
+<div id="bearings-mock">
+  <div class="demo">
+    <label for="bearings-scenes">Fictional preview</label>
+    <select id="bearings-scenes">
+      <option value="answered">Timing reply</option><option value="empty">Quiet call</option>
+      <option value="listening">Listening</option><option value="checking">Checking the brief</option>
+      <option value="missing">Material needed</option><option value="incomplete">Owner unclear</option>
+      <option value="failure">Search unavailable</option><option value="system">System audio unavailable</option>
+    </select>
+    <label for="bearings-audio">Preview audio</label>
+    <select id="bearings-audio">
+      <option value="system">System audio only</option><option value="microphone">Microphone only</option>
+      <option value="both">Both inputs</option><option value="quiet">Both quiet</option>
+      <option value="system-unavailable">System audio unavailable</option>
+      <option value="microphone-unavailable">Microphone unavailable</option>
+    </select>
+    <button type="button" data-action="receive">Play next question</button>
+  </div>
+  <section class="window" aria-label="Bearings live workspace">
+    <header class="titlebar">
+      <div class="row"><span class="lights" aria-hidden="true"><span></span><span></span><span></span></span><img class="logo" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0IgogICAgIHJvbGU9ImltZyIgYXJpYS1sYWJlbGxlZGJ5PSJtYXJrLXRpdGxlIiBmaWxsPSJjdXJyZW50Q29sb3IiPgogIDx0aXRsZSBpZD0ibWFyay10aXRsZSI+UGljayB1cCB0aGUgdGhyZWFkPC90aXRsZT4KICA8cGF0aCBkPSIKICAgIE01IDI1CiAgICBDNSAxNCAxMyA4IDI3IDgKICAgIHY4CiAgICBjLTcgMCAtMTEgMyAtMTIgOAogICAgaDcKICAgIGM1IDAgOCAyIDEyIDYKICAgIGwzIDMKICAgIHYtMTAKICAgIGgxNQogICAgYzQgMCA3IDMgNyA3CiAgICB2OQogICAgYzAgMTEgLTggMTcgLTIyIDE3CiAgICB2LTgKICAgIGM3IDAgMTEgLTMgMTIgLTgKICAgIGgtNwogICAgYy01IDAgLTggLTIgLTEyIC02CiAgICBsLTMgLTMKICAgIHYxMAogICAgSDEyCiAgICBjLTQgMCAtNyAtMyAtNyAtNwogICAgWiIvPgo8L3N2Zz4K"><span class="brand">Bearings</span></div>
+      <div class="row"><button type="button" data-action="sidebar" aria-expanded="false"><i data-lucide="panel-left" aria-hidden="true"></i> Calls</button><button type="button" data-action="compact"><i data-lucide="minimize-2" aria-hidden="true"></i> Compact</button></div>
+    </header>
+    <div class="frame">
+      <aside class="sidebar" aria-label="Calls"><h2>Calls</h2><p class="current" aria-current="page">Pilot kickoff</p><p>Rollout planning</p><p>Operations sync</p></aside>
+      <main>
+        <header class="heading">
+          <div><h1>Pilot kickoff</h1><p class="project">Northstar pilot · <button class="source" type="button" data-action="materials">1 linked material</button></p></div>
+          <div class="buttons"><span class="record"><span class="dot"></span><span data-record>Recording · 12:19</span></span><button class="stop" type="button" data-action="stop"><i data-lucide="square" aria-hidden="true"></i> Stop recording</button></div>
+        </header>
+        <div class="audio-inputs" role="group" aria-label="Audio inputs">
+          <span class="audio-input" data-input="microphone"><strong>Microphone</strong><span class="input-level" aria-hidden="true"></span><span class="audio-state" aria-live="polite"></span></span>
+          <span class="audio-input" data-input="system"><strong>System audio</strong><span class="input-level" aria-hidden="true"></span><span class="audio-state" aria-live="polite"></span></span>
+        </div>
+        <nav class="tabs" aria-label="Meeting views"><button type="button" data-action="transcript" aria-pressed="true">Transcript</button><button type="button" data-action="notes" aria-pressed="false">Notes</button><button type="button" data-action="recap" aria-pressed="false">Catch me up</button></nav>
+        <div class="live-grid" data-pane="transcript" data-anchor="2">
+          <div class="transcript" aria-label="Live transcript">
+            <article class="turn" data-turn="1"><strong>Maya</strong><time>12:04</time><p>I’ve got the pilot brief open.</p></article>
+            <article class="turn active" data-turn="2"><strong>Maya</strong><time>12:11</time><p>The pilot runs for two weeks. <button class="phrase" type="button" data-action="timing">Is that from kickoff, or from when we receive the sample export?</button></p></article>
+            <article class="turn" data-turn="3"><strong>You</strong><time>12:19</time><p>Let’s use the date we receive the export. I’ll send Maya the field list.</p></article>
+            <article class="turn" data-turn="4" hidden><strong>Maya</strong><time>12:23</time><p><button class="phrase" type="button" data-action="owner">Who sends the sample export?</button></p></article>
+          </div>
+          <aside class="helper" aria-label="Call helper">
+            <div class="helper-head row"><h2><img class="logo" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0IgogICAgIHJvbGU9ImltZyIgYXJpYS1sYWJlbGxlZGJ5PSJtYXJrLXRpdGxlIiBmaWxsPSJjdXJyZW50Q29sb3IiPgogIDx0aXRsZSBpZD0ibWFyay10aXRsZSI+UGljayB1cCB0aGUgdGhyZWFkPC90aXRsZT4KICA8cGF0aCBkPSIKICAgIE01IDI1CiAgICBDNSAxNCAxMyA4IDI3IDgKICAgIHY4CiAgICBjLTcgMCAtMTEgMyAtMTIgOAogICAgaDcKICAgIGM1IDAgOCAyIDEyIDYKICAgIGwzIDMKICAgIHYtMTAKICAgIGgxNQogICAgYzQgMCA3IDMgNyA3CiAgICB2OQogICAgYzAgMTEgLTggMTcgLTIyIDE3CiAgICB2LTgKICAgIGM3IDAgMTEgLTMgMTIgLTgKICAgIGgtNwogICAgYy01IDAgLTggLTIgLTEyIC02CiAgICBsLTMgLTMKICAgIHYxMAogICAgSDEyCiAgICBjLTQgMCAtNyAtMyAtNyAtNwogICAgWiIvPgo8L3N2Zz4K"> Call helper</h2><button type="button" data-action="pause">Pause suggestions</button></div>
+            <div class="reply" data-reply aria-live="polite"><h3 data-reply-title>Suggested reply</h3><p class="answer-text" data-answer></p><button class="source" type="button" data-action="source"><i data-lucide="file-text" aria-hidden="true"></i> <span data-citation></span></button><p class="scope" data-followup hidden></p><div class="buttons" data-answer-actions><button type="button" data-action="pin"><i data-lucide="pin" aria-hidden="true"></i> <span data-pin>Pin</span></button><button type="button" data-action="save"><span data-save>Save to notes</span></button></div></div>
+            <div class="buttons" style="margin-top:8px"><button type="button" data-action="next" hidden>Next answer (1)</button><button type="button" data-action="pinned" hidden>Show pinned reply</button></div>
+            <p class="scope" data-status aria-live="polite"></p>
+            <div class="open-point" data-open><h3>Still to cover</h3><p>Who in Operations will send the sample export?</p></div>
+          </aside>
+        </div>
+        <section class="pane" data-pane="notes" hidden>
+          <h2>Notes</h2><h3>Decision</h3><p>Start the pilot on receipt of the export. <button class="source" type="button" data-action="turn">12:19</button></p>
+          <h3>Commitment</h3><p>You’ll send Maya the field list. <button class="source" type="button" data-action="turn">12:19</button></p>
+          <h3 data-note-open>Open question</h3><p data-note-open>Who in Operations will send the export? <button class="source" type="button" data-action="owner">12:23</button></p>
+          <div data-saved hidden><h3>Saved suggestions</h3><ul data-saved-list></ul></div>
+          <p class="quiet" data-note-empty hidden>Decisions and commitments will appear here as they are stated.</p>
+        </section>
+        <section class="pane" data-pane="recap" hidden>
+          <div class="row pane-head"><h2>Catch me up</h2><button type="button" data-action="back">Back to call</button></div><p class="quiet" data-interval>12:04–12:19 · Recent conversation</p>
+          <div data-recap-content><h3>Where we are</h3><p>The group agreed to start the two-week pilot when the sample export arrives. You’ll send Maya the field list. <button class="source" type="button" data-action="turn">12:19</button></p>
+          <h3>Still open</h3><p>Operations will send the export. The person is still open.</p>
+          <h3>What to ask next</h3><p>“Who in Operations will own the export?”</p></div>
+          <p class="quiet" data-recap-empty hidden>There’s no recent discussion to recap yet.</p>
+        </section>
+        <section class="pane" data-pane="source" hidden>
+          <div class="row pane-head"><h2 data-source-name></h2><button type="button" data-action="back">Back to call</button></div>
+          <h3 data-source-anchor></h3><blockquote data-source-quote></blockquote>
+        </section>
+        <section class="pane" data-pane="materials" hidden>
+          <div class="row pane-head"><h2>Linked materials</h2><button type="button" data-action="back">Back to call</button></div>
+          <p>Northstar pilot</p><p data-material-item><button class="source" type="button" data-action="brief">Pilot brief</button></p>
+          <p class="quiet" data-material-empty hidden>No material linked to this call.</p>
+          <button type="button" data-action="link"><i data-lucide="link" aria-hidden="true"></i> <span>Link sample brief</span></button>
+        </section>
+      </main>
+    </div>
+  </section>
+  <section class="compact" aria-label="Bearings compact helper" hidden>
+    <header class="titlebar"><div class="row"><img class="logo" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0IgogICAgIHJvbGU9ImltZyIgYXJpYS1sYWJlbGxlZGJ5PSJtYXJrLXRpdGxlIiBmaWxsPSJjdXJyZW50Q29sb3IiPgogIDx0aXRsZSBpZD0ibWFyay10aXRsZSI+UGljayB1cCB0aGUgdGhyZWFkPC90aXRsZT4KICA8cGF0aCBkPSIKICAgIE01IDI1CiAgICBDNSAxNCAxMyA4IDI3IDgKICAgIHY4CiAgICBjLTcgMCAtMTEgMyAtMTIgOAogICAgaDcKICAgIGM1IDAgOCAyIDEyIDYKICAgIGwzIDMKICAgIHYtMTAKICAgIGgxNQogICAgYzQgMCA3IDMgNyA3CiAgICB2OQogICAgYzAgMTEgLTggMTcgLTIyIDE3CiAgICB2LTgKICAgIGM3IDAgMTEgLTMgMTIgLTgKICAgIGgtNwogICAgYy01IDAgLTggLTIgLTEyIC02CiAgICBsLTMgLTMKICAgIHYxMAogICAgSDEyCiAgICBjLTQgMCAtNyAtMyAtNyAtNwogICAgWiIvPgo8L3N2Zz4K"><span class="record"><span class="dot"></span><span data-record>Recording · 12:19</span></span></div><button type="button" data-action="collapse" aria-expanded="true">Collapse</button></header>
+    <div class="audio-inputs" role="group" aria-label="Audio inputs">
+      <span class="audio-input" data-input="microphone"><strong>Microphone</strong><span class="input-level" aria-hidden="true"></span><span class="audio-state" aria-live="polite"></span></span>
+      <span class="audio-input" data-input="system"><strong>System audio</strong><span class="input-level" aria-hidden="true"></span><span class="audio-state" aria-live="polite"></span></span>
+    </div>
+    <div class="compact-body">
+      <div class="row compact-meta"><strong data-compact-speaker>Maya</strong><span class="quiet ready" data-ready aria-live="polite"></span></div>
+      <p><button class="phrase" type="button" data-action="reveal" aria-expanded="false"></button><span class="quiet" data-compact-empty hidden></span></p>
+      <div class="reply" data-compact-answer hidden><h3 data-reply-title>Suggested reply</h3><p class="answer-text" data-answer></p><button class="source" type="button" data-action="source"><span data-citation></span></button><p class="scope" data-followup hidden></p><div class="buttons" data-answer-actions><button type="button" data-action="pin"><span data-pin>Pin</span></button><button type="button" data-action="save"><span data-save>Save to notes</span></button></div></div>
+      <div class="buttons"><button type="button" data-action="next" hidden>Next answer (1)</button><button type="button" data-action="pinned" hidden>Show pinned reply</button><button type="button" data-action="pause">Pause suggestions</button><button type="button" data-action="recap">Catch me up</button></div>
+    </div>
+    <div class="titlebar"><button type="button" data-action="meeting">Open meeting <i data-lucide="arrow-up-right" aria-hidden="true"></i></button></div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const root = document.getElementById('bearings-mock');
+  const one = selector => root.querySelector(selector);
+  const all = selector => Array.from(root.querySelectorAll(selector));
+  const each = (selector, update) => all(selector).forEach(update);
+  const write = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+  const reply = {
+    timing: {
+      answer: 'The two-week pilot starts when we receive the sample export.',
+      source: 'Pilot brief', anchor: 'Pilot timing · line 8',
+      quote: 'The two-week pilot begins when the sample export is received.',
+      caption: 'Is that from kickoff, or from when we receive the sample export?'
+    },
+    owner: {
+      answer: 'Operations will send the export, but the brief leaves the individual owner open.',
+      followup: 'Who in Operations will own it?',
+      source: 'Pilot brief', anchor: 'Export handoff · line 14',
+      quote: 'Operations will send the sample export. The individual owner is to be confirmed.',
+      caption: 'Who sends the sample export?'
+    }
+  };
+  const states = {
+    empty: ['No suggestions yet', ''],
+    listening: ['Listening', 'Following the conversation.'],
+    checking: ['Checking the pilot brief…', ''],
+    missing: ['Link the pilot brief', 'There’s no linked brief for this question.'],
+    failure: ['Couldn’t check the brief', 'Call Helper couldn’t reach the configured model.'],
+    system: ['Listening to microphone', 'System audio unavailable. Check audio permissions.']
+  };
+  const audioProfiles = {
+    system: [0, 76],
+    microphone: [62, 0],
+    both: [62, 76],
+    quiet: [0, 0],
+    'system-unavailable': [62, null],
+    'microphone-unavailable': [null, 76]
+  };
+  const state = {
+    audio:'system',
+    scene:'answered', active:'timing', queued:false, pinned:null, paused:false,
+    saved:new Set(), view:'meeting', pane:'transcript', revealed:false, collapsed:false,
+    recording:true, linked:true, heardOwner:false, ownerAvailable:false, nav:null, returnView:'meeting',
+    returnPane:'transcript', source:'timing'
+  };
+  const select = one('#bearings-scenes');
+  const audioSelect = one('#bearings-audio');
+  let timer;
+  let returnFocus;
+  const selectedReply = () => reply[state.active];
+  const hasTranscript = () => state.scene !== 'empty' && state.scene !== 'system';
+  const hasAgreement = () => ['answered', 'incomplete'].includes(state.scene);
+  const show = (selector, visible) => each(selector, element => { element.hidden = !visible; });
+  const setText = (selector, value) => each(selector, element => { write(element, value); });
+
+  function renderAudioInputs() {
+    const [microphone, system] = audioProfiles[state.audio];
+    each('[data-input]', input => {
+      const level = input.dataset.input === 'microphone' ? microphone : system;
+      const label = !state.recording ? 'Off' : level === null ? 'Unavailable' : level > 0 ? 'Receiving' : 'Quiet';
+      input.dataset.state = label;
+      input.style.setProperty('--signal', (state.recording ? level ?? 0 : 0) + '%');
+      write(input.querySelector('.audio-state'), label);
+    });
+    audioSelect.value = state.audio;
+    audioSelect.disabled = !state.recording;
+  }
+
+  function render() {
+    const answer = selectedReply();
+    const status = states[state.scene];
+    show('.window', state.view === 'meeting');
+    show('.compact', state.view === 'compact');
+    renderAudioInputs();
+    show('.compact-body', !state.collapsed);
+    each('[data-pane]', el => { el.hidden = el.dataset.pane !== state.pane; });
+    each('.tabs button', el => { el.setAttribute('aria-pressed', el.dataset.action === state.pane); });
+    const sidebar = one('.sidebar');
+    sidebar.hidden = state.nav === false;
+    sidebar.classList.toggle('reveal', state.nav === true);
+    const sidebarToggle = one('[data-action="sidebar"]');
+    sidebarToggle.setAttribute('aria-expanded', sidebar.getClientRects().length > 0);
+    show('[data-turn="1"]', hasTranscript());
+    show('[data-turn="2"]', hasTranscript() && state.scene !== 'listening');
+    show('[data-turn="3"]', hasAgreement());
+    show('[data-turn="4"]', state.heardOwner);
+    const anchor = state.active === 'owner' ? '4' : '2';
+    one('.live-grid').dataset.anchor = anchor;
+    each('.turn', el => el.classList.toggle('active', el.dataset.turn === anchor && state.scene !== 'listening'));
+    show('[data-open]', Boolean(answer) && state.heardOwner);
+    show('[data-note-open]', state.heardOwner);
+    each('[data-pane="notes"] > h3:not([data-note-open]), [data-pane="notes"] > p:not([data-note-empty]):not([data-note-open])', el => { el.hidden = !hasAgreement(); });
+    show('[data-note-empty]', !hasAgreement() && state.saved.size === 0);
+    show('[data-recap-content]', hasAgreement());
+    show('[data-recap-empty]', !hasAgreement());
+    show('[data-saved]', state.saved.size > 0);
+    show('[data-recap-content] > h3:not(:first-child), [data-recap-content] > p:not(:nth-child(2))', state.heardOwner);
+    setText('[data-interval]', state.heardOwner ? '12:04–12:23 · Recent conversation' : '12:04–12:19 · Recent conversation');
+    setText('[data-action="materials"]', state.linked ? '1 linked material' : 'Link material');
+    show('[data-material-item]', state.linked);
+    show('[data-material-empty]', !state.linked);
+    show('[data-action="link"]', !state.linked);
+
+    setText('[data-record]', state.recording ? 'Recording · ' + (state.heardOwner ? '12:23' : (hasAgreement() ? '12:19' : '12:11')) : 'Recording ended');
+    one('[data-action="stop"]').disabled = !state.recording;
+    each('[data-action="pause"]', el => {
+      write(el, state.paused ? 'Resume suggestions' : 'Pause suggestions');
+      el.setAttribute('aria-pressed', state.paused);
+      el.disabled = !state.recording;
+    });
+    one('[data-action="receive"]').disabled = !state.recording || state.heardOwner || !hasAgreement();
+
+    show('[data-reply]', Boolean(answer) || Boolean(status));
+    setText('[data-reply-title]', answer ? (state.active === 'owner' ? 'What the brief says' : 'Suggested reply') : (status?.[0] || ''));
+    let answerText = answer?.answer || status?.[1] || '';
+    if (state.scene === 'checking' && state.paused) answerText = '';
+    setText('[data-answer]', answerText);
+    show('[data-answer]', Boolean(answerText));
+    show('[data-action="source"], [data-answer-actions]', Boolean(answer));
+    setText('[data-citation]', answer ? answer.source + ' · ' + answer.anchor.split(' · ')[0] : '');
+    setText('[data-status]', state.paused ? 'Suggestions paused · Transcript and notes continue' : (state.scene === 'checking' ? 'Looking up pilot timing' : ''));
+    show('[data-action="next"]', state.queued);
+    show('[data-followup]', Boolean(answer?.followup));
+    setText('[data-followup]', answer?.followup ? 'Ask next · ' + answer.followup : '');
+    show('[data-action="owner"]', state.ownerAvailable || state.heardOwner);
+    one('.turn [data-action="owner"]').disabled = !state.ownerAvailable;
+    show('[data-action="pinned"]', Boolean(state.pinned) && state.pinned !== state.active);
+    setText('[data-pin]', state.pinned && state.pinned === state.active ? 'Pinned' : 'Pin');
+    each('[data-action="pin"]', el => el.setAttribute('aria-pressed', state.pinned !== null && state.pinned === state.active));
+    setText('[data-save]', state.saved.has(state.active) ? 'Saved to notes' : 'Save to notes');
+    each('[data-action="save"]', el => el.setAttribute('aria-pressed', state.saved.has(state.active)));
+    show('[data-action="reveal"]', hasTranscript() && state.scene !== 'listening');
+    show('[data-compact-empty]', !hasTranscript() || state.scene === 'listening');
+    setText('[data-compact-empty]', status?.[0] || '');
+    show('[data-compact-speaker]', hasTranscript());
+    setText('[data-ready]', state.paused ? 'Suggestions paused' : state.queued ? 'Another answer ready' : answer ? 'Answer ready' : '');
+    const reveal = one('[data-action="reveal"]');
+    reveal.disabled = !answer && state.scene !== 'checking' && !state.revealed;
+    reveal.setAttribute('aria-expanded', state.revealed);
+    write(reveal, state.scene === 'missing' || state.scene === 'checking' || state.scene === 'failure' ? reply.timing.caption : (answer?.caption || reply.timing.caption));
+    show('[data-compact-answer]', state.revealed && (Boolean(answer) || Boolean(status)));
+    const collapse = one('[data-action="collapse"]');
+    write(collapse, state.collapsed ? 'Expand' : 'Collapse');
+    collapse.setAttribute('aria-expanded', !state.collapsed);
+
+    const source = reply[state.source];
+    setText('[data-source-name]', source.source);
+    setText('[data-source-anchor]', source.anchor);
+    setText('[data-source-quote]', source.quote);
+  }
+
+  function openPane(pane, button) {
+    if (!['recap','materials','source'].includes(state.pane) || state.view === 'compact') {
+      state.returnView = state.view;
+      state.returnPane = state.pane;
+      returnFocus = button;
+    }
+    state.view = 'meeting';
+    state.pane = pane;
+    render();
+    one('[data-pane="' + pane + '"] [data-action="back"]')?.focus({preventScroll:true});
+  }
+
+  function useScene(scene) {
+    clearTimeout(timer);
+    state.scene = scene;
+    if (scene === 'empty') state.audio = 'quiet';
+    else if (scene === 'system') state.audio = 'system-unavailable';
+    else state.audio = 'system';
+    state.active = scene === 'answered' ? 'timing' : scene === 'incomplete' ? 'owner' : null;
+    state.linked = scene !== 'missing';
+    state.heardOwner = scene === 'incomplete';
+    state.ownerAvailable = state.heardOwner;
+    state.queued = false;
+    state.paused = false;
+    state.pinned = null;
+    state.recording = true;
+    state.saved.clear();
+    one('[data-saved-list]').replaceChildren();
+    state.revealed = false;
+    render();
+    if (scene === 'checking') {
+      timer = setTimeout(() => {
+        if (state.paused || !state.recording || state.scene !== 'checking') return;
+        useScene('answered');
+        select.value = 'answered';
+      }, 3200);
+    }
+  }
+
+  const actions = {
+    sidebar() { state.nav = !one('.sidebar').getClientRects().length; },
+    compact() { state.view = 'compact'; },
+    meeting() { state.view = 'meeting'; },
+    transcript() { state.pane = 'transcript'; },
+    notes() { state.pane = 'notes'; },
+    recap(button) { openPane('recap', button); },
+    materials(button) { openPane('materials', button); },
+    source(button) { state.source = state.active; openPane('source', button); },
+    brief(button) { state.source = 'timing'; openPane('source', button); },
+    link() { state.linked = true; if (state.scene === 'missing') { state.scene = 'listening'; select.value = 'listening'; } render(); one('[data-pane="materials"] [data-action="brief"]').focus(); },
+    back() {
+      state.pane = state.returnPane;
+      state.view = state.returnView;
+      render();
+      returnFocus?.focus({preventScroll:true});
+    },
+    reveal() { state.revealed = !state.revealed; },
+    collapse() { state.collapsed = !state.collapsed; },
+    timing() {
+      state.pane = 'transcript';
+      if (state.active || state.heardOwner) state.active = 'timing';
+    },
+    turn() {
+      state.pane = 'transcript';
+      render();
+      one('[data-turn="3"]').scrollIntoView({block:'nearest'});
+    },
+    owner() {
+      state.pane = 'transcript';
+      if (state.ownerAvailable) actions.next();
+    },
+    receive() {
+      state.heardOwner = true;
+      if (!state.paused) { state.queued = true; state.ownerAvailable = true; }
+    },
+    next() { state.queued = false; state.active = 'owner'; state.revealed = true; },
+    pinned() { state.active = state.pinned; state.revealed = true; },
+    pause() {
+      state.paused = !state.paused;
+      if (state.paused && state.scene === 'checking') {
+        clearTimeout(timer);
+        state.scene = 'listening';
+        select.value = 'listening';
+      }
+    },
+    stop() { state.recording = false; clearTimeout(timer); if (state.scene === 'checking') state.scene = 'listening'; },
+    pin() { state.pinned = state.pinned === state.active ? null : state.active; },
+    save() {
+      if (state.saved.has(state.active)) return;
+      state.saved.add(state.active);
+      const note = document.createElement('li');
+      note.textContent = selectedReply().answer + ' (' + selectedReply().source + ' · ' + selectedReply().anchor + ')';
+      one('[data-saved-list]').append(note);
+    }
+  };
+
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button[data-action]');
+    if (!button || !root.contains(button)) return;
+    const action = button.dataset.action;
+    actions[action](button);
+    render();
+    if (action === 'compact') one('[data-action="collapse"]').focus();
+    if (action === 'meeting') one('[data-action="compact"]').focus();
+    if (action === 'next' || action === 'pinned') {
+      const surface = state.view === 'compact' ? '.compact' : '.window';
+      one(surface + ' [data-action="pin"]').focus({preventScroll:true});
+    }
+  });
+  select.addEventListener('change', () => useScene(select.value));
+  audioSelect.addEventListener('change', () => { state.audio = audioSelect.value; renderAudioInputs(); });
+  new ResizeObserver(() => {
+    one('[data-action="sidebar"]').setAttribute('aria-expanded', one('.sidebar').getClientRects().length > 0);
+  }).observe(one('.window'));
+  render();
+})();
+</script>
