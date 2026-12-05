@@ -248,12 +248,25 @@
   :where(button:enabled:is(:hover, :focus-visible)) [data-animated-icon="copy"] > rect { animation: icon-copy 400ms ease-in-out; }
   :where(button:enabled:is(:hover, :focus-visible)) [data-animated-icon="copy"] > path { animation: icon-copy-back 400ms ease-in-out; }
 
+  :where(button:enabled:is(:hover, :focus-visible), [data-icon-trigger]:hover)
+  [data-animated-icon="pencil-square"] path:last-child {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: icon-pencil-write 600ms ease-in-out;
+  }
+
   [data-animated-icon]:is(
     [data-animated-icon="mic"], [data-animated-icon="upload"], [data-animated-icon="circle-help"],
-    [data-animated-icon="square-pen"], [data-animated-icon="circle-chevron-left"],
+    [data-animated-icon="square-pen"], [data-animated-icon="pencil-square"],
+    [data-animated-icon="circle-chevron-left"],
     [data-animated-icon="circle-chevron-right"], [data-animated-icon="copy"]
   ) {
     --icon-animation: none;
+  }
+
+  @keyframes icon-pencil-write {
+    33% { transform: translate(-1px, 1px) rotate(0.5deg); }
+    67% { transform: translate(1px, -1px) rotate(-0.5deg); }
   }
 
   @keyframes icon-scale { 50% { transform: scale(0.86); } }
