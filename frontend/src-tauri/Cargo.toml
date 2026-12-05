@@ -8,6 +8,10 @@ repository = "https://github.com/lalmei/bearings"
 edition = "2021"
 rust-version = "1.77"
 
+[[bin]]
+name = "Bearings"
+path = "src/main.rs"
+
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]

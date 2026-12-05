@@ -425,6 +425,10 @@ From `frontend/`, start the Bearings desktop app:
 pnpm exec tauri dev --config src-tauri/tauri.bearings.conf.json
 ```
 
+The Cargo executable used by `tauri dev` is named `Bearings` for the macOS app
+switcher. Tauri uses `mainBinaryName` to keep the installed executable named
+`meetily` for compatibility with existing installs.
+
 ### Upgrading an existing installation
 
 The macOS Call Helper uses the identifier `com.terreaux.bearings` and stores

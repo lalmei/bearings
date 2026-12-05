@@ -1,8 +1,9 @@
 {
     "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
     "productName": "Bearings",
+    "mainBinaryName": "Bearings",
     "version": "0.5.0",
-    "identifier": "com.meetily.ai",
+    "identifier": "com.terreaux.bearings.desktop",
     "build": {
         "frontendDist": "../out",
         "devUrl": "http://localhost:3118",
