@@ -231,7 +231,6 @@ async fn normalize_legacy_preferences(prefs: &mut RecordingPreferences) {
 
 /// Get the default recordings folder based on platform
 pub fn get_default_recordings_folder() -> PathBuf {
-    // Keep the original directory so existing installations use the same recordings folder.
     #[cfg(target_os = "windows")]
     {
         // Windows: %USERPROFILE%\Music\mootily-recordings
@@ -260,10 +259,11 @@ pub fn get_default_recordings_folder() -> PathBuf {
 
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        // Linux/Others: ~/Documents/mootily-recordings
+        // Linux/Others: ~/Documents/bearings-recordings
         dirs::document_dir()
+            .or_else(|| dirs::home_dir().map(|home| home.join("Documents")))
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("mootily-recordings")
+            .join("bearings-recordings")
     }
 }
 

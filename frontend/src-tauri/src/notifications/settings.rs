@@ -117,6 +117,8 @@ impl<R: Runtime> ConsentManager<R> {
 
         let directory = match identifier {
             "com.terreaux.bearings" | "com.terreaux.bearings.actions-preview" => "bearings",
+            #[cfg(target_os = "linux")]
+            "com.terreaux.bearings.desktop" => "bearings",
             _ => "meetily",
         };
         path.push(directory);

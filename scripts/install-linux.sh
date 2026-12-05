@@ -5,16 +5,15 @@ set -eu
 
 REPO="lalmei/bearings"
 SCRIPT_URL="https://raw.githubusercontent.com/$REPO/main/scripts/install-linux.sh"
-# Reuse the existing launcher and AppImage paths when reinstalling.
-APP_DIR="$HOME/.local/share/meetily"
-APPIMAGE="$APP_DIR/meetily.AppImage"
-DESKTOP_FILE="$HOME/.local/share/applications/meetily.desktop"
-ICON="$HOME/.local/share/icons/hicolor/512x512/apps/meetily.png"
-# User data written by the app itself (Tauri identifier com.meetily.ai); the recordings folder is the app's default.
-DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/com.meetily.ai"
-CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/meetily"
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+APP_DIR="$DATA_HOME/bearings"
+APPIMAGE="$APP_DIR/Bearings.AppImage"
+DESKTOP_FILE="$DATA_HOME/applications/bearings.desktop"
+ICON="$DATA_HOME/icons/hicolor/512x512/apps/bearings.png"
+DATA_DIR="$DATA_HOME/com.terreaux.bearings.desktop"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/bearings"
 DOCS_DIR=$(xdg-user-dir DOCUMENTS 2>/dev/null || true)
-RECORDINGS_DIR="${DOCS_DIR:-$HOME/Documents}/mootily-recordings"
+RECORDINGS_DIR="${DOCS_DIR:-$HOME/Documents}/bearings-recordings"
 
 if [ -t 1 ]; then
   GREEN=$(printf '\033[32m'); YELLOW=$(printf '\033[33m'); RED=$(printf '\033[31m'); RESET=$(printf '\033[0m')
@@ -111,7 +110,7 @@ purge() {
 # A running Bearings keeps its files open and rewrites its data, so close it before removing anything.
 stop_app() {
   command -v pgrep >/dev/null 2>&1 || return 0
-  pgrep -x meetily >/dev/null 2>&1 || return 0
+  pgrep -ix bearings >/dev/null 2>&1 || return 0
   warn "Bearings is running and must be closed first. Anything unsaved, including a recording in progress, is lost."
   if [ "$ASSUME_YES" = 0 ]; then
     [ "$CAN_ASK" = 1 ] || error "No terminal to confirm closing Bearings; close it yourself or re-run with --yes"
@@ -122,10 +121,10 @@ stop_app() {
       *) info "Cancelled. Close Bearings and re-run"; exit 0 ;;
     esac
   fi
-  pkill -x meetily 2>/dev/null || true
+  pkill -ix bearings 2>/dev/null || true
   i=0
-  while pgrep -x meetily >/dev/null 2>&1 && [ "$i" -lt 10 ]; do sleep 1; i=$((i + 1)); done
-  ! pgrep -x meetily >/dev/null 2>&1 || error "Bearings did not close; close it and re-run"
+  while pgrep -ix bearings >/dev/null 2>&1 && [ "$i" -lt 10 ]; do sleep 1; i=$((i + 1)); done
+  ! pgrep -ix bearings >/dev/null 2>&1 || error "Bearings did not close; close it and re-run"
 }
 
 # Uninstall
@@ -140,7 +139,7 @@ if [ "$UNINSTALL" = 1 ]; then
   if [ "$FOUND" = 1 ] || [ "$PURGE" = 1 ] || dpkg -s bearings >/dev/null 2>&1; then stop_app; fi
   rm -f "$APPIMAGE" "$DESKTOP_FILE" "$ICON"
   rmdir "$APP_DIR" 2>/dev/null || true
-  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$(dirname "$DESKTOP_FILE")" 2>/dev/null || true
   [ "$FOUND" = 0 ] || info "Removed Bearings AppImage install"
   DEB=0
   if dpkg -s bearings >/dev/null 2>&1; then
@@ -198,7 +197,7 @@ if [ -z "$VERSION" ]; then
 fi
 expr "$VERSION" : '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$' >/dev/null || error "Unexpected version format: $VERSION"
 # BEARINGS_RELEASE_BASE_URL lets you test unpublished/draft releases or mirrors.
-BASE_URL="${BEARINGS_RELEASE_BASE_URL:-${MEETILY_RELEASE_BASE_URL:-https://github.com/$REPO/releases/download/v$VERSION}}"
+BASE_URL="${BEARINGS_RELEASE_BASE_URL:-https://github.com/$REPO/releases/download/v$VERSION}"
 
 # The AppImage is executed before install, so stage it under $HOME (a noexec /tmp would break the check); the .deb stays in /tmp for apt.
 if [ "$MODE" = appimage ]; then
@@ -251,8 +250,8 @@ if [ "$MODE" = deb ]; then
   if [ -e "$APPIMAGE" ]; then
     warn "An AppImage install of Bearings also exists; remove it with: rm -f \"$APPIMAGE\" \"$DESKTOP_FILE\" \"$ICON\""
   fi
-  info "Bearings v$VERSION installed. Launch it from your app menu or run: meetily"
-  [ "$(id -u)" = 0 ] || launch meetily
+  info "Bearings v$VERSION installed. Launch it from your app menu."
+  if [ "$(id -u)" != 0 ] && command -v Bearings >/dev/null 2>&1; then launch Bearings; fi
 else
   FILE="Bearings_${VERSION}_amd64.AppImage"
   if dpkg -s bearings >/dev/null 2>&1; then
@@ -269,8 +268,9 @@ else
   download "$FILE"
   chmod +x "$WORK_DIR/$FILE"
   "$WORK_DIR/$FILE" --appimage-version >/dev/null 2>&1 || error "Downloaded AppImage is corrupt; re-run the installer"
-  ICON_SRC="squashfs-root/usr/share/icons/hicolor/512x512/apps/meetily.png"
-  (cd "$WORK_DIR" && "./$FILE" --appimage-extract "usr/share/icons/hicolor/512x512/apps/meetily.png" >/dev/null 2>&1) || true
+  icon_path="usr/share/icons/hicolor/512x512/apps/Bearings.png"
+  (cd "$WORK_DIR" && "./$FILE" --appimage-extract "$icon_path" >/dev/null 2>&1) || true
+  ICON_SRC="squashfs-root/$icon_path"
   if [ -f "$WORK_DIR/$ICON_SRC" ]; then
     mkdir -p "$(dirname "$ICON")"
     cp "$WORK_DIR/$ICON_SRC" "$ICON"
@@ -288,10 +288,10 @@ Exec="$APPIMAGE"
 TryExec=$APPIMAGE
 Icon=$ICON
 Categories=Office;
-StartupWMClass=meetily
+StartupWMClass=Bearings
 Terminal=false
 EOF
-  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
+  command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$(dirname "$DESKTOP_FILE")" 2>/dev/null || true
   info "Bearings v$VERSION installed to $APPIMAGE. Launch it from your app menu. If Bearings was running, restart it."
   launch "$APPIMAGE"
 fi

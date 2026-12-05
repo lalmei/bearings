@@ -66,9 +66,9 @@ Release builds normally log `app_lib` at Info level under `logs/`. To enable Deb
 
 | Platform | App data directory |
 | --- | --- |
-| Linux | `${XDG_DATA_HOME:-$HOME/.local/share}/com.meetily.ai` |
-| macOS | `~/Library/Application Support/com.meetily.ai` |
-| Windows | `%APPDATA%\com.meetily.ai` |
+| Linux | `${XDG_DATA_HOME:-$HOME/.local/share}/com.terreaux.bearings.desktop` |
+| macOS | `~/Library/Application Support/com.terreaux.bearings.desktop` |
+| Windows | `%APPDATA%\com.terreaux.bearings.desktop` |
 
 Append `logs-dev/` for development builds or `logs/` for release builds. If the persistent log path is unavailable or unwritable, logging may fall back to a stream, so log files are not guaranteed.
 
@@ -425,38 +425,33 @@ From `frontend/`, start the Bearings desktop app:
 pnpm exec tauri dev --config src-tauri/tauri.bearings.conf.json
 ```
 
-The Cargo executable used by `tauri dev` is named `Bearings` for the macOS app
-switcher. Tauri uses `mainBinaryName` to keep the installed executable named
-`meetily` for compatibility with existing installs.
+The development and installed executables are named `Bearings`.
 
-### Upgrading an existing installation
+### Where the macOS Call Helper stores its data
 
 The macOS Call Helper uses the identifier `com.terreaux.bearings` and stores
 its database, models, and settings under
 `~/Library/Application Support/com.terreaux.bearings`. Its default recordings
 folder is `~/Movies/bearings-recordings`.
 
-To upgrade from the Mootily profile, quit the app and any Actions Preview.
-Before launching a build with the new identifier, run:
+### Upgrading the standard desktop build
 
-```bash
-python3 scripts/migrate-bearings-macos.py
-make reinstall
-```
+The standard desktop build uses the `com.terreaux.bearings.desktop` profile.
+Saved recordings keep their existing paths. On Linux, the app stores notification
+preferences in the `bearings` config directory and defaults to
+`bearings-recordings` under Documents when no recording folder has been saved.
 
-The migration copies the existing profile, web data, and default recordings.
-It updates meeting links under the old default folder and preserves custom
-recording paths. After Bearings opens your meeting history and recordings, you
-can remove the old folders and app bundle. macOS may ask you to grant audio
-capture permissions again.
+On Linux, if you installed an AppImage with the previous installer, run the
+installer from that same release with `--uninstall --yes` before using the
+current installer. This keeps the application data available to the upgraded app.
 
-The standard cross-platform build keeps its existing `com.meetily.ai` profile,
-Windows MSI upgrade code, and updater verification key. Signed release builds
-check the [Bearings GitHub release feed](https://github.com/lalmei/bearings/releases)
-for updates. The Apple silicon Call Helper source build still uses manual
-installation. If you previously used the Windows setup executable, uninstall
-the old app using Windows Settings and keep its application data before
-installing Bearings.
+The macOS Call Helper source build uses `com.terreaux.bearings` and manual
+installation. Windows MSI packages keep the same upgrade code.
+
+Signed standard releases keep the existing updater verification key and
+[GitHub update feed](https://github.com/lalmei/bearings/releases/latest/download/latest.json).
+For an automatic upgrade, publish a signed release with a version higher than
+the installed version and include the generated `latest.json` manifest.
 
 ### Bearings speaker labels (Apple silicon)
 
