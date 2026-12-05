@@ -1,6 +1,6 @@
-# Building Mootily from Source
+# Building Bearings from Source
 
-For the call helper, follow the [Mootily desktop setup](#mootily-desktop-setup-apple-silicon). The shared build notes and platform sections cover the underlying Meetily build configuration.
+For the call helper, follow the [Bearings desktop setup](#bearings-desktop-setup-apple-silicon). The shared build notes and platform sections cover the underlying Meetily build configuration.
 
 ## Build Notes
 
@@ -14,7 +14,7 @@ pnpm install --frozen-lockfile
 
 Frozen installation keeps the lockfile and installed dependency set aligned. When intentionally changing dependencies, update and commit `pnpm-lock.yaml`.
 
-- **Linux:** Meetily is built from source; choose acceleration for the environment where you build.
+- **Linux:** Bearings is built from source; choose acceleration for the environment where you build.
 - **Windows packages:** Distribution builds use Vulkan-enabled Whisper and require an AVX2-capable x64 CPU. AVX-512 is not required.
 - **CUDA:** NVIDIA CUDA support requires a compatible source build and CUDA toolchain; the standard Windows installer does not select it automatically.
 
@@ -72,7 +72,7 @@ Release builds normally log `app_lib` at Info level under `logs/`. To enable Deb
 
 Append `logs-dev/` for development builds or `logs/` for release builds. If the persistent log path is unavailable or unwritable, logging may fall back to a stream, so log files are not guaranteed.
 
-`RUST_LOG` does not control Meetily's configured application logger; build tools or dependencies may handle it separately.
+`RUST_LOG` does not control the app’s configured logger; build tools or dependencies may handle it separately.
 
 Inspect the terminal's Rust logs and the desktop app's developer tools when diagnosing frontend/native interaction. For audio problems, inspect the pipeline and transcription-worker summaries for dropped samples, speech-segment statistics, queue depth, and failures. Use synthetic audio and redact sensitive data before sharing diagnostics.
 
@@ -84,7 +84,7 @@ The `clean_run.sh` and Windows wrapper scripts are alternative launch paths, but
 
 ## 🐧 Building on Linux
 
-This guide helps you build Meetily on Linux with **automatic GPU acceleration**. The build system detects your hardware and configures the best performance automatically.
+This guide helps you build Bearings on Linux with **automatic GPU acceleration**. The build system detects your hardware and configures the best performance automatically.
 
 ---
 
@@ -304,7 +304,7 @@ TAURI_GPU_FEATURE=openblas ./build-gpu.sh
 After successful build:
 
 ```
-src-tauri/target/release/bundle/appimage/Meetily_<version>_amd64.AppImage
+src-tauri/target/release/bundle/appimage/Bearings_<version>_amd64.AppImage
 ```
 
 ---
@@ -406,28 +406,57 @@ The distribution workflows (`build.yml`, `build-windows.yml`, and `build-devtest
 
 </details>
 
-## Mootily desktop setup (Apple silicon)
+## Bearings desktop setup (Apple silicon)
 
 Use macOS 14 or later and Swift 6.2 or later. Install the frontend dependencies
-and complete the [first-run sidecar setup](#first-run-sidecar-setup). The Mootily
+and complete the [first-run sidecar setup](#first-run-sidecar-setup). The Bearings
 profile uses its own app identifier and database.
 
 From the repository root, prepare the Nemotron speaker-labeling sidecar
 required by the desktop configuration:
 
 ```bash
-./scripts/setup-mootily-nemotron.sh
+./scripts/setup-bearings-nemotron.sh
 ```
 
-From `frontend/`, start the Mootily desktop app:
+From `frontend/`, start the Bearings desktop app:
 
 ```bash
-pnpm exec tauri dev --config src-tauri/tauri.mootily.conf.json
+pnpm exec tauri dev --config src-tauri/tauri.bearings.conf.json
 ```
 
-### Mootily speaker labels (Apple silicon)
+### Upgrading an existing installation
 
-Mootily adds optional post-recording speaker labeling with NVIDIA Nemotron 3 via
+The macOS Call Helper uses the identifier `com.terreaux.bearings` and stores
+its database, models, and settings under
+`~/Library/Application Support/com.terreaux.bearings`. Its default recordings
+folder is `~/Movies/bearings-recordings`.
+
+To upgrade from the Mootily profile, quit the app and any Actions Preview.
+Before launching a build with the new identifier, run:
+
+```bash
+python3 scripts/migrate-bearings-macos.py
+make reinstall
+```
+
+The migration copies the existing profile, web data, and default recordings.
+It updates meeting links under the old default folder and preserves custom
+recording paths. After Bearings opens your meeting history and recordings, you
+can remove the old folders and app bundle. macOS may ask you to grant audio
+capture permissions again.
+
+The standard cross-platform build keeps its existing `com.meetily.ai` profile,
+Windows MSI upgrade code, and updater verification key. Signed release builds
+check the [Bearings GitHub release feed](https://github.com/lalmei/bearings/releases)
+for updates. The Apple silicon Call Helper source build still uses manual
+installation. If you previously used the Windows setup executable, uninstall
+the old app using Windows Settings and keep its application data before
+installing Bearings.
+
+### Bearings speaker labels (Apple silicon)
+
+Bearings adds optional post-recording speaker labeling with NVIDIA Nemotron 3 via
 FluidAudio Core ML. It requires macOS 14+, Swift 6.2+, and the original
 recording. It uses its own app identifier and database; it does not import or
 modify an installed Meetily library. No recording is uploaded.
@@ -435,8 +464,8 @@ modify an installed Meetily library. No recording is uploaded.
 From the repo root, run:
 
 ```bash
-./scripts/setup-mootily-nemotron.sh
-./scripts/mootily diarize "/path/to/recording.m4a"
+./scripts/setup-bearings-nemotron.sh
+./scripts/bearings diarize "/path/to/recording.m4a"
 ```
 
 The setup downloads public dependencies without using the macOS Keychain or
@@ -461,7 +490,7 @@ they are not included in the source repo or covered by its MIT license.
 
 ### Local Call Helper (experimental)
 
-In the isolated Mootily app, download a Built-in AI model and optionally a
+In the isolated Bearings app, download a Built-in AI model and optionally a
 Whisper Large model in Settings. Keep the live transcription provider set to
 local Parakeet or Whisper. During a recording, expand **Call Helper** and enable
 it. Only use recording and assistance with participants' knowledge and consent.
@@ -475,10 +504,10 @@ the keywords checked, matches, and whether a briefing was shown. Pin one referen
 material and lookup history are not saved to the meeting database.
 
 The helper has no web or connected-app access and takes no external action.
-This Mootily build rejects external summary providers and has no usage analytics. Weights can be downloaded at setup; capture and inference are local.
+This Bearings build rejects external summary providers and has no usage analytics. Weights can be downloaded at setup; capture and inference are local.
 
 If an installed Whisper Large model is found, the **Final transcript** checkbox
-is selected when the helper is enabled. With that option on, Mootily saves the
+is selected when the helper is enabled. With that option on, Bearings saves the
 live transcript first and runs a local batch pass on the saved recording. A
 failed or empty pass doesn't replace it. Label speakers after the batch pass.
 Live ASR still uses the configured provider; this does not install Nemotron ASR.

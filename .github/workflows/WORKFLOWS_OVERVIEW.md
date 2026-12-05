@@ -104,7 +104,7 @@ This document provides a quick overview of all available CI/CD workflows in this
 - All platforms in parallel
 - Uses reusable `build.yml` workflow
 - 30-day artifact retention
-- Artifacts prefixed with `meetily-test-`
+- Artifacts prefixed with `bearings-test-`
 
 **Triggers:**
 - Manual dispatch only
@@ -136,7 +136,7 @@ This document provides a quick overview of all available CI/CD workflows in this
 - Creates GitHub Release (draft)
 - Version tags from `tauri.conf.json`
 - Uploads release assets
-- **macOS and Windows only** (Linux excluded from production releases)
+- **macOS, Windows, and Linux**
 - Auto-generates `latest.json` for Tauri updater
 - **Auto-increment versioning**: If tag exists, auto-increments (e.g., `0.1.1` -> `0.1.1.1` -> `0.1.1.2`, up to `.100`)
 
@@ -160,7 +160,7 @@ This document provides a quick overview of all available CI/CD workflows in this
 - If `v0.1.1.1` exists: creates `v0.1.1.2`
 - Maximum: `v0.1.1.100` (then update `tauri.conf.json`)
 
-**Note:** Linux builds are not included in releases. Use `build-linux.yml` for Linux testing.
+Use `build-linux.yml` for standalone Linux testing.
 
 ---
 
@@ -256,20 +256,20 @@ Standalone (don't use build.yml):
 | `build-windows.yml` | Windows | Optional | Medium | 30 days | Windows dev |
 | `build-linux.yml` | Linux | Optional | Medium | 30 days | Linux dev |
 | `build-test.yml` | All | ON | Slow | 30 days | Pre-release |
-| `release.yml` | macOS + Windows | REQUIRED | Slow | Permanent | Release |
+| `release.yml` | macOS + Windows + Linux | REQUIRED | Slow | Permanent | Release |
 
 ---
 
 ## Artifact Naming Convention
 
 ```
-meetily-{workflow}-{platform}-{target}-{version}
+bearings-{workflow}-{platform}-{target}-{version}
 ```
 
 **Examples:**
-- `meetily-devtest-macOS-aarch64-apple-darwin-0.1.3`
-- `meetily-test-windows-x86_64-pc-windows-msvc-0.1.3`
-- `meetily-macos-aarch64-release-0.1.3`
+- `bearings-devtest-macOS-aarch64-apple-darwin-0.1.3`
+- `bearings-test-windows-x86_64-pc-windows-msvc-0.1.3`
+- `bearings-macos-aarch64-release-0.1.3`
 
 ---
 

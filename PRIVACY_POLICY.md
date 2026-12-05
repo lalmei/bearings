@@ -1,10 +1,10 @@
-# Mootily Privacy Policy
+# Bearings Privacy Policy
 
 *Last updated December 4, 2026*
 
 ## Our Privacy-First Commitment
 
-Mootily is built on the principle that your meeting data should remain private and under your control. This privacy policy explains how we handle data in Mootily, our local call helper.
+Bearings is built on the principle that your meeting data should remain private and under your control. This privacy policy explains how we handle data in Bearings, our local call helper.
 
 ## Data Processing Philosophy
 
@@ -24,7 +24,7 @@ Call Helper processes the notes and files you provide on your device. The meetin
 
 ## Usage Analytics
 
-Mootily does not collect or send usage analytics.
+Bearings does not collect or send usage analytics.
 
 ## Third-Party Services
 
@@ -53,13 +53,13 @@ Model setup may download files from model hosts. Call Helper uses the downloaded
 ## Changes to This Policy
 
 We will notify users of any material changes to this privacy policy through:
-- Updates to this document in our GitHub repository
+- Updates to this document in the [Bearings repository](https://github.com/lalmei/bearings)
 - Release notes for application updates
 - In-app notifications for significant privacy changes
 
 ## Contact Us
 
-For privacy-related questions or concerns:
+Upstream Meetily contact channels:
 - **GitHub Issues**: [Create an issue](https://github.com/Zackriya-Solutions/meeting-minutes/issues)
 - **Email**: [Contact form](https://www.zackriya.com/service-interest-form/)
 - **Community**: [Discord](https://discord.gg/crRymMQBFH)
@@ -74,4 +74,4 @@ As an open-source project under MIT license, you can:
 
 ---
 
-*This privacy policy applies to this Mootily build. For enterprise deployments, additional privacy controls may be available.*
+*This privacy policy applies to this Bearings build. For enterprise deployments, additional privacy controls may be available.*

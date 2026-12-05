@@ -1,6 +1,6 @@
 # System Architecture
 
-Mootily is a local call helper built on the Meetily desktop app. It combines
+Bearings is a local call helper built on the Meetily desktop app. It combines
 a Next.js frontend with a Rust core through [Tauri](https://tauri.app/).
 During a call, Call Helper uses finalized speech to look up excerpts in
 user-provided references and generate briefings with the built-in model.

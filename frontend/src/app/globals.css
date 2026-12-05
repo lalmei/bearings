@@ -284,15 +284,15 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :where(button:enabled:is(:hover, :focus-visible)) .mootily-logo-hover {
-    animation: mootily-rock-and-settle 1.9s ease-in-out;
+  :where(button:enabled:is(:hover, :focus-visible)) .bearings-logo-hover {
+    animation: bearings-rock-and-settle 1.9s ease-in-out;
   }
 
   .mootily-logo-spinner {
     animation: mootily-two-beats 2s ease-in-out infinite;
   }
 
-  @keyframes mootily-rock-and-settle {
+  @keyframes bearings-rock-and-settle {
     0%, 56%, 100% { transform: rotate(0); }
     16% { transform: rotate(-16deg); }
     36% { transform: rotate(16deg); }

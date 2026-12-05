@@ -1,6 +1,6 @@
-# Mootily
+# Bearings
 
-Mootily is a local call helper. Give it the notes and reference files you want
+Bearings is a local call helper. Give it the notes and reference files you want
 at hand, and it can surface relevant excerpts or suggest a follow-up question
 as the conversation moves between topics.
 
@@ -17,7 +17,7 @@ as the conversation moves between topics.
 
 ## After a call
 
-Mootily keeps the live transcript. With a compatible Whisper Large model
+Bearings keeps the live transcript. With a compatible Whisper Large model
 installed, you can also run a final local transcription pass on the saved
 recording. On Apple silicon, you can label speakers after transcription is
 complete.
@@ -28,17 +28,19 @@ history. Model setup may require downloads.
 
 ## Run from source
 
-On Apple silicon, install the [build prerequisites and frontend dependencies](docs/BUILDING.md#mootily-desktop-setup-apple-silicon).
-Quit Mootily, then run this from the repo root.
+On Apple silicon, install the [build prerequisites and frontend dependencies](docs/BUILDING.md#bearings-desktop-setup-apple-silicon).
+Quit the app, then run this from the repo root.
 
 ```bash
 make reinstall
 ```
 
 This rebuilds a local debug bundle with Metal and installs it in
-`~/Applications/Mootily.app` after the build succeeds. The first run prepares
+`~/Applications/Bearings.app` after the build succeeds. The first run prepares
 the speaker-labeling sidecar if it’s missing. Recordings and settings stay in
 the app’s data directory. Set `INSTALL_DIR` to install the bundle elsewhere.
+See [upgrading an existing installation](docs/BUILDING.md#upgrading-an-existing-installation)
+for the macOS bundle and profile paths.
 
 Try the [fictional reference notes](docs/examples/call-helper-demo.md) on a
 sample call. See the [architecture guide](docs/architecture.md) for the
@@ -46,6 +48,6 @@ desktop app’s transcription, storage, and summary pipeline.
 
 ## Upstream and license
 
-Mootily is based on [Meetily](https://github.com/Zackriya-Solutions/meetily)
+Bearings is based on [Meetily](https://github.com/Zackriya-Solutions/meetily)
 by Zackriya Solutions. See the [MIT license](LICENSE.md) for source licensing
 and copyright.

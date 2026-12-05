@@ -5,7 +5,7 @@ mod alignment;
 #[tauri::command]
 pub fn supports_local_speaker_labels<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> bool {
     cfg!(all(target_os = "macos", target_arch = "aarch64"))
-        && app.config().identifier == "com.terreaux.mootily"
+        && app.config().identifier == "com.terreaux.bearings"
 }
 
 #[tauri::command]
@@ -19,8 +19,8 @@ pub async fn label_meeting_speakers<R: tauri::Runtime>(
         use std::path::PathBuf;
         use tauri::Manager;
         use tokio::sync::Mutex;
-        if app.config().identifier != "com.terreaux.mootily" {
-            return Err("Speaker labeling is available in the Mootily build.".into());
+        if app.config().identifier != "com.terreaux.bearings" {
+            return Err("Speaker labeling is available in the Bearings build.".into());
         }
         static JOB: Mutex<()> = Mutex::const_new(());
         let _guard = JOB
@@ -48,10 +48,10 @@ pub async fn label_meeting_speakers<R: tauri::Runtime>(
             .map_err(|_| "Could not locate app data.")?;
         let models = profile.join("nemotron-3");
         let native_dir = std::env::current_exe().map_err(|_| "Could not locate the app.")?;
-        let mut executable = native_dir.with_file_name("mootily-diarizer");
+        let mut executable = native_dir.with_file_name("bearings-diarizer");
         if cfg!(debug_assertions) && !executable.is_file() {
             executable = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("binaries/mootily-diarizer-aarch64-apple-darwin");
+                .join("binaries/bearings-diarizer-aarch64-apple-darwin");
         }
         if !executable.is_file()
             || !models
@@ -59,7 +59,7 @@ pub async fn label_meeting_speakers<R: tauri::Runtime>(
                 .is_file()
         {
             return Err(
-                "Nemotron isn’t installed for this app. Run the Mootily Nemotron setup script."
+                "Nemotron isn’t installed for this app. Run the Bearings Nemotron setup script."
                     .into(),
             );
         }

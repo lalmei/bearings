@@ -881,8 +881,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires local Whisper Large weights and a synthetic audio fixture"]
     async fn call_helper_final_whisper_smoke() {
-        let folder = PathBuf::from(std::env::var_os("MOOTILY_WHISPER_MODEL_DIR").unwrap());
-        let audio = PathBuf::from(std::env::var_os("MOOTILY_SYNTHETIC_AUDIO").unwrap());
+        let folder = PathBuf::from(std::env::var_os("BEARINGS_WHISPER_MODEL_DIR").unwrap());
+        let audio = PathBuf::from(std::env::var_os("BEARINGS_SYNTHETIC_AUDIO").unwrap());
         let engine = WhisperEngine::new_with_models_dir(Some(folder)).unwrap();
         engine.discover_models().await.unwrap();
         engine.load_model("large-v3-q5_0").await.unwrap();

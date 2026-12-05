@@ -473,11 +473,11 @@ pub async fn api_process_transcript<R: Runtime>(
     summary_language: Option<String>,
     _auth_token: Option<String>,
 ) -> Result<ProcessTranscriptResponse, String> {
-    // The separate Mootily build never sends transcript text to a remote model.
-    if app.config().identifier == "com.terreaux.mootily"
+    // The separate Bearings build never sends transcript text to a remote model.
+    if app.config().identifier == "com.terreaux.bearings"
         && !matches!(super::llm_client::LLMProvider::from_str(&model), Ok(super::llm_client::LLMProvider::BuiltInAI))
     {
-        return Err("Mootily is local-only. Select Built-in AI for summaries.".into());
+        return Err("Bearings is local-only. Select Built-in AI for summaries.".into());
     }
 
     use uuid::Uuid;

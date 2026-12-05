@@ -8,7 +8,7 @@ private struct Turn: Encodable {
 }
 
 @main
-struct MootilyDiarizer {
+struct BearingsDiarizer {
     static func main() async {
         do {
             let args = CommandLine.arguments

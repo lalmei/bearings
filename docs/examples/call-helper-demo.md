@@ -1,4 +1,4 @@
-# Mootily sample call notes
+# Bearings sample call notes
 
 These fictional notes are for trying Call Helper. Add this Markdown file as a
 reference, then bring up the winter site or the Northstar renewal during a

@@ -5,7 +5,7 @@ by older Meetily development flows.
 
 ## Current Supported Integration
 
-The supported Meetily app no longer requires a manually started whisper-server
+The Bearings desktop app no longer requires a manually started whisper-server
 HTTP service. The Next.js UI communicates with the Rust/Tauri core through
 Tauri commands and events, and local transcription is handled inside the
 desktop application.

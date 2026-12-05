@@ -1,0 +1,15 @@
+{
+  "productName": "Bearings",
+  "identifier": "com.terreaux.bearings",
+  "app": {
+    "windows": [
+      { "title": "Bearings", "width": 1100, "height": 700, "preventOverflow": true }
+    ]
+  },
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "macOS": { "minimumSystemVersion": "14.0" },
+    "externalBin": ["binaries/llama-helper", "binaries/ffmpeg", "binaries/bearings-diarizer"]
+  },
+  "plugins": { "updater": { "endpoints": [] } }
+}

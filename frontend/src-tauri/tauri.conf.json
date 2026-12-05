@@ -1,6 +1,6 @@
 {
     "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-    "productName": "Mootily",
+    "productName": "Bearings",
     "version": "0.5.0",
     "identifier": "com.meetily.ai",
     "build": {
@@ -12,7 +12,7 @@
     "app": {
         "windows": [
             {
-                "title": "Mootily",
+                "title": "Bearings",
                 "width": 1100,
                 "height": 700,
                 "preventOverflow": true,
@@ -82,10 +82,10 @@
     "bundle": {
         "active": true,
         "shortDescription": "Privacy-first AI meeting note taker",
-        "longDescription": "Mootily is a free, open-source AI meeting assistant. Record meetings, transcribe audio locally and create AI summaries using local models or a provider you choose. Your recordings and transcripts stay on your device.",
+        "longDescription": "Bearings is a free, open-source AI meeting assistant. Record meetings, transcribe audio locally and create AI summaries using local models or a provider you choose. Your recordings and transcripts stay on your device.",
         "category": "Productivity",
-        "publisher": "Mootily",
-        "homepage": "https://meetily.ai",
+        "publisher": "Bearings",
+        "homepage": "https://github.com/lalmei/bearings",
         "targets": [
             "deb",
             "appimage",
@@ -114,7 +114,9 @@
         ],
         "linux": {
             "deb": {
-                "depends": ["libvulkan1", "libpulse0", "libasound2"]
+                "depends": ["libvulkan1", "libpulse0", "libasound2"],
+                "conflicts": ["mootily"],
+                "replaces": ["mootily"]
             }
         },
         "macOS": {
@@ -123,6 +125,9 @@
             "hardenedRuntime": true
         },
         "windows": {
+            "wix": {
+                "upgradeCode": "3c8b0434-6b1e-53fe-aa4d-730f2a282224"
+            },
             "signCommand": "powershell -ExecutionPolicy Bypass -File scripts/sign-windows.ps1 -FilePath %1"
         }
     },
@@ -130,7 +135,7 @@
         "updater": {
             "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEVDQTYzMUQ3ODc5N0M4MkEKUldRcXlKZUgxekdtN09DRkVWSHNpZlJseEVOUmpNd1dDSTNaLzZ3MXJGTnY3WW1pdnlOYjBpbkIK",
             "endpoints": [
-                "https://github.com/Zackriya-Solutions/meeting-minutes/releases/latest/download/latest.json"
+                "https://github.com/lalmei/bearings/releases/latest/download/latest.json"
             ]
         }
     }

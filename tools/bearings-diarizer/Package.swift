@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "MootilyDiarizer",
+    name: "BearingsDiarizer",
     platforms: [.macOS(.v14)],
-    products: [.executable(name: "mootily-diarizer", targets: ["MootilyDiarizer"])],
+    products: [.executable(name: "bearings-diarizer", targets: ["BearingsDiarizer"])],
     dependencies: [.package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.5", traits: ["Diarizer"])],
-    targets: [.executableTarget(name: "MootilyDiarizer", dependencies: [
+    targets: [.executableTarget(name: "BearingsDiarizer", dependencies: [
         .product(name: "FluidAudio", package: "FluidAudio"),
     ])]
 )

@@ -2,8 +2,8 @@
 set -euo pipefail
 [[ "$(uname -sm)" == "Darwin arm64" ]] || { echo "Apple silicon macOS is required." >&2; exit 1; }
 root=$(cd "$(dirname "$0")/.." && pwd)
-package="$root/tools/mootily-diarizer"
-profile="$HOME/Library/Application Support/com.terreaux.mootily"
+package="$root/tools/bearings-diarizer"
+profile="$HOME/Library/Application Support/com.terreaux.bearings"
 revision=25a90f97f254428d4b30374b76af9c74fdee8327
 base="https://huggingface.co/FluidInference/nemotron-3-diarization-coreml/resolve/$revision"
 preset="monolithic/v2/Nemotron3Diarizer_fast128.mlmodelc"
@@ -11,7 +11,7 @@ umask 077
 mkdir -p "$profile" "$root/frontend/src-tauri/binaries"
 if [[ ! -f "$profile/nemotron-3/.revision-$revision" ]]; then
   if [[ -e "$profile/nemotron-3" ]]; then
-    echo "Move the existing Mootily Nemotron model folder aside before changing its revision." >&2
+    echo "Move the existing Bearings Nemotron model folder aside before changing its revision." >&2
     exit 1
   fi
   stage=$(mktemp -d "$profile/.nemotron-XXXXXX")
@@ -54,4 +54,4 @@ build_anonymously() (
 )
 build_anonymously "$@"
 bin=$(build_anonymously "$@" --show-bin-path)
-install -m 755 "$bin/mootily-diarizer" "$root/frontend/src-tauri/binaries/mootily-diarizer-aarch64-apple-darwin"
+install -m 755 "$bin/bearings-diarizer" "$root/frontend/src-tauri/binaries/bearings-diarizer-aarch64-apple-darwin"

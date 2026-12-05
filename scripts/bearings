@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  printf 'Usage: mootily diarize <audio-file>\n\nPrint JSON speaker turns with start and end times in seconds.\n'
+  printf 'Usage: bearings diarize <audio-file>\n\nPrint JSON speaker turns with start and end times in seconds.\n'
 }
 case "${1:-}" in
   -h|--help|help) usage; exit 0 ;;
@@ -11,15 +11,15 @@ case "${1:-}" in
 esac
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-helper="$root/frontend/src-tauri/binaries/mootily-diarizer-aarch64-apple-darwin"
-models="$HOME/Library/Application Support/com.terreaux.mootily/nemotron-3"
+helper="$root/frontend/src-tauri/binaries/bearings-diarizer-aarch64-apple-darwin"
+models="$HOME/Library/Application Support/com.terreaux.bearings/nemotron-3"
 [[ "$(uname -sm)" == "Darwin arm64" ]] || { echo "This command requires Apple silicon macOS." >&2; exit 1; }
 [[ -f "$2" && -r "$2" ]] || { echo "Cannot read that audio file." >&2; exit 2; }
-[[ -x "$helper" && -d "$models" ]] || { echo "Run scripts/setup-mootily-nemotron.sh first." >&2; exit 1; }
+[[ -x "$helper" && -d "$models" ]] || { echo "Run scripts/setup-bearings-nemotron.sh first." >&2; exit 1; }
 command -v ffmpeg >/dev/null || { echo "Install FFmpeg to decode recordings from the CLI." >&2; exit 1; }
 
 umask 077
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/mootily-diarize.XXXXXX")
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/bearings-diarize.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM

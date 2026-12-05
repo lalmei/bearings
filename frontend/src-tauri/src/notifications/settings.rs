@@ -102,7 +102,7 @@ pub struct ConsentManager<R: Runtime> {
 
 impl<R: Runtime> ConsentManager<R> {
     pub fn new(app_handle: AppHandle<R>) -> Result<Self> {
-        let settings_path = Self::get_settings_path()?;
+        let settings_path = Self::get_settings_path(app_handle.config().identifier.as_str())?;
 
         Ok(Self {
             app_handle,
@@ -111,11 +111,15 @@ impl<R: Runtime> ConsentManager<R> {
     }
 
     /// Get the path where notification settings are stored
-    fn get_settings_path() -> Result<PathBuf> {
+    fn get_settings_path(identifier: &str) -> Result<PathBuf> {
         let mut path = dirs::config_dir()
             .ok_or_else(|| anyhow!("Could not find config directory"))?;
 
-        path.push("meetily");
+        let directory = match identifier {
+            "com.terreaux.bearings" | "com.terreaux.bearings.actions-preview" => "bearings",
+            _ => "meetily",
+        };
+        path.push(directory);
         path.push("notifications.json");
 
         // Ensure parent directory exists

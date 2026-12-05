@@ -231,6 +231,7 @@ async fn normalize_legacy_preferences(prefs: &mut RecordingPreferences) {
 
 /// Get the default recordings folder based on platform
 pub fn get_default_recordings_folder() -> PathBuf {
+    // Keep the original directory so existing installations use the same recordings folder.
     #[cfg(target_os = "windows")]
     {
         // Windows: %USERPROFILE%\Music\mootily-recordings
@@ -246,14 +247,14 @@ pub fn get_default_recordings_folder() -> PathBuf {
 
     #[cfg(target_os = "macos")]
     {
-        // macOS: ~/Movies/mootily-recordings
+        // macOS: ~/Movies/bearings-recordings
         if let Some(movies_dir) = dirs::video_dir() {
-            movies_dir.join("mootily-recordings")
+            movies_dir.join("bearings-recordings")
         } else {
             // Fallback to Documents if Movies folder is not available
             dirs::document_dir()
                 .unwrap_or_else(|| PathBuf::from("."))
-                .join("mootily-recordings")
+                .join("bearings-recordings")
         }
     }
 

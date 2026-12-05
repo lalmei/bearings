@@ -53,7 +53,7 @@ afterEach(async () => {
   else Reflect.deleteProperty(globalThis, 'document');
 });
 
-test('collapsed logo uses the Mootily mark without a doodle', async () => {
+test('collapsed logo uses the Bearings mark without a doodle', async () => {
   await act(async () => { renderer = create(<Logo isCollapsed doodlePath={null} />); });
   expect(renderer!.root.findByType('img').props.src).toBe('/logo.svg');
   expect(JSON.stringify(renderer!.toJSON())).not.toContain('asset://');
@@ -63,7 +63,7 @@ test('collapsed logo shows the local doodle and falls back on image failure', as
   await act(async () => { renderer = create(<Logo isCollapsed doodlePath="/tmp/doodle.png" doodleDate="2026-11-09" />); });
   const image = renderer!.root.findByType('img');
   expect(image.props.src).toMatch(/^asset:\/\/localhost\/tmp\/doodle\.png\?d=\d{4}-\d{2}-\d{2}$/);
-  expect(image.props.alt).toBe('Mootily');
+  expect(image.props.alt).toBe('Bearings');
   await act(async () => image.props.onError());
   expect(renderer!.root.findByType('img').props.src).toBe('/logo.svg');
 });
@@ -75,13 +75,13 @@ test('a new doodle path retries after an image failure', async () => {
   expect(renderer!.root.findByType('img').props.src).toStartWith('asset://localhost/tmp/new-doodle.png?d=');
 });
 
-test('expanded logo uses the Mootily mark and wordmark even when a doodle is available', async () => {
+test('expanded logo uses the Bearings mark and wordmark even when a doodle is available', async () => {
   await act(async () => { renderer = create(<Logo isCollapsed={false} doodlePath="/tmp/doodle.png" doodleDate="2026-11-09" />); });
   const image = renderer!.root.findByType('img');
   expect(image.props.src).toBe('/logo.svg');
   expect(image.props.alt).toBe('');
-  expect(renderer!.root.findByType('button').props['aria-label']).toBe('About Mootily');
-  expect(renderer!.root.findByType('button').findByType('span').children).toEqual(['Mootily']);
+  expect(renderer!.root.findByType('button').props['aria-label']).toBe('About Bearings');
+  expect(renderer!.root.findByType('button').findByType('span').children).toEqual(['Bearings']);
 });
 
 for (const failedYesterday of [false, true]) {
