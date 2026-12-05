@@ -86,3 +86,27 @@ test('live call turn scopes an indirect question to the linked brief and highlig
   assert.equal(prepareCallTurn(index, { id: '3', text: 'Great to see everyone today!' }, earlier), undefined);
   assert.equal(prepareCallTurn(index, { id: '2', text, is_partial: true }, earlier), undefined);
 });
+
+test('a cited reply with a follow-up stays visibly incomplete', () => {
+  const sources = [{ id: 1, name: 'Pilot brief', line: 1, excerpt: 'Operations sends it. Individual owner open.' }];
+  const result = decodeCallResult(JSON.stringify({
+    kind: 'brief', topic: 'Owner', advice: 'Operations sends the export. The person is still open.',
+    followup: 'Who in Operations will send it?', sources: [1],
+  }), sources);
+  assert.equal(result.kind, 'ask');
+  assert.equal(result.followup, 'Who in Operations will send it?');
+  assert.deepEqual(result.sources, sources);
+});
+
+test('repeated partials and duplicate finals leave one corrected live turn', async () => {
+  const { mergeCallTurns } = await import('../../src/lib/call-helper.ts');
+  const text = 'Does it start on written approval?';
+  const turns = mergeCallTurns([
+    { id: 'partial', audio_start_time: 4, text: 'Does it start', is_partial: true },
+    { id: 'final', audio_start_time: 4, text: 'Does it start at kickoff?' },
+    { id: 'correction', audio_start_time: 4, text },
+    { id: 'duplicate', audio_start_time: 4, text },
+    { id: 'late-partial', audio_start_time: 4, text: 'Does it start on', is_partial: true },
+  ]);
+  assert.deepEqual(turns.map(turn => turn.id), ['correction']);
+});

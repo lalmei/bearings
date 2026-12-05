@@ -70,3 +70,16 @@ Report platform, command, observed behavior, and passed, failed, or unverified f
 4. **Configured live provider request** through the real generation path. Use synthetic evidence and verify returned citation IDs against candidates.
 
 Run the existing focused frontend suite with `node --test tests/lib/call-helper.test.mjs` from `frontend/` on a Node runtime that supports TypeScript stripping. Run targeted Rust tests for the changed native subsystems and build the Bearings Tauri profile. After the [sidecar setup](../BUILDING.md#first-run-sidecar-setup) and [Bearings sidecar preparation](../BUILDING.md#bearings-desktop-setup-apple-silicon), launch from `frontend/` with `pnpm exec tauri dev --config src-tauri/tauri.bearings.conf.json`. Exercise meeting history, recordings, audio import, transcript playback, settings, and credentials under the existing profile and legacy migration. Handoff includes screenshots from runnable implemented states and the synthetic trigger-to-citation trace.
+
+
+## Desktop implementation notes
+
+In the recording workspace, use **Linked materials** to attach individual text files or a project folder. The folder name shows the active project. Links are scoped to the current recording. Call Helper uses the selected Built-in AI model, or the available local Built-in AI model when summary settings use another provider.
+
+On the Apple silicon verification host, Whisper's bundled bindings were needed for the current SDK. From `frontend/` with pnpm 9.15.9 and the sidecars staged:
+
+```sh
+WHISPER_DONT_GENERATE_BINDINGS=1 pnpm exec tauri dev --config src-tauri/tauri.bearings.conf.json
+```
+
+For a short capture check, start a synthetic recording, read a line into the microphone, then play a different spoken line through the system output. Check the corresponding meters while each input is active, during suggestion pause, and with Compact collapsed. Play a linked-source question through the system output and check the highlighted words, reply, and opened citation. Some macOS Core Audio taps can deliver zero-filled buffers when permission is denied. With that behavior the meter cannot distinguish permission denial from a connected quiet stream using samples alone.

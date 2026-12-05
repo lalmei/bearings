@@ -81,101 +81,59 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
     }
   }, [transcripts]);
 
-  // Initialize IndexedDB and listen for recording-started/stopped events
+  const recordingId = recordingState.recordingId;
+  const meetingIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    let unlistenRecordingStarted: (() => void) | undefined;
-    let unlistenRecordingStopped: (() => void) | undefined;
+    if (!recordingId) return;
+    const meetingId = `meeting-${recordingId}`;
+    meetingIdRef.current = meetingId;
+    setCurrentMeetingId(meetingId);
+    sessionStorage.setItem('indexeddb_current_meeting_id', meetingId);
 
-    const setupRecordingListeners = async () => {
+    let cancelled = false;
+    const initializeMeeting = async () => {
       try {
-        // Initialize IndexedDB
         await indexedDBService.init();
-
-        // Listen for recording-started event
-        unlistenRecordingStarted = await recordingService.onRecordingStarted(async () => {
-          try {
-            // Generate unique meeting ID
-            const meetingId = `meeting-${Date.now()}`;
-            setCurrentMeetingId(meetingId);
-
-            // Store in sessionStorage as fallback for markMeetingAsSaved
-            sessionStorage.setItem('indexeddb_current_meeting_id', meetingId);
-            console.log('[Recording Started] 💾 IndexedDB meeting ID stored:', meetingId);
-
-            // Get meeting name
-            const meetingName = await recordingService.getRecordingMeetingName();
-
-            // Use a better fallback that matches the backend's naming pattern
-            const effectiveTitle = meetingName || `Meeting ${new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-')}`;
-
-            // Initialize meeting metadata in IndexedDB
-            await indexedDBService.saveMeetingMetadata({
-              meetingId,
-              title: effectiveTitle,
-              startTime: Date.now(),
-              lastUpdated: Date.now(),
-              transcriptCount: 0,
-              savedToSQLite: false,
-              folderPath: undefined // Will update shortly
-            });
-
-            // Synchronize meeting title to state (fixes tray stop title issue)
-            setMeetingTitle(effectiveTitle);
-
-            // Fetch folder path from backend and update metadata
-            // This ensures folder path is persisted even if app crashes
-            try {
-              const { invoke } = await import('@tauri-apps/api/core');
-              const folderPath = await invoke<string>('get_meeting_folder_path');
-              if (folderPath) {
-                const metadata = await indexedDBService.getMeetingMetadata(meetingId);
-                if (metadata) {
-                  metadata.folderPath = folderPath;
-                  await indexedDBService.saveMeetingMetadata(metadata);
-                }
-              }
-            } catch (error) {
-              // Non-fatal - will be set on stop if recording completes normally
-            }
-          } catch (error) {
-            console.error('Failed to initialize meeting in IndexedDB:', error);
-          }
-        });
-
-        // Listen for recording-stopped event
-        unlistenRecordingStopped = await recordingService.onRecordingStopped(async (payload) => {
-          try {
-            if (currentMeetingId) {
-              // Update folder path in IndexedDB
-              const metadata = await indexedDBService.getMeetingMetadata(currentMeetingId);
-
-              if (metadata && payload.folder_path) {
-                metadata.folderPath = payload.folder_path;
-                await indexedDBService.saveMeetingMetadata(metadata);
-              }
-            }
-          } catch (error) {
-            console.error('Failed to update meeting metadata on stop:', error);
-          }
-        });
+        const existing = await indexedDBService.getMeetingMetadata(meetingId);
+        const title = existing?.title || await recordingService.getRecordingMeetingName()
+          || `Meeting ${new Date().toISOString().slice(0, 19).replace('T', '_').replace(/:/g, '-')}`;
+        if (cancelled) return;
+        setMeetingTitle(title);
+        if (!existing) {
+          await indexedDBService.saveMeetingMetadata({
+            meetingId, title, startTime: Date.now(), lastUpdated: Date.now(),
+            transcriptCount: 0, savedToSQLite: false,
+          });
+        }
+        const { invoke } = await import('@tauri-apps/api/core');
+        const folderPath = await invoke<string | null>('get_meeting_folder_path');
+        if (!folderPath || cancelled) return;
+        const metadata = await indexedDBService.getMeetingMetadata(meetingId);
+        if (metadata) await indexedDBService.saveMeetingMetadata({ ...metadata, folderPath });
       } catch (error) {
-        console.error('Failed to setup recording listeners:', error);
+        console.error('Failed to initialize recording recovery metadata:', error);
       }
     };
+    void initializeMeeting();
+    return () => { cancelled = true; };
+  }, [recordingId]);
 
-    setupRecordingListeners();
-
-    return () => {
-      if (unlistenRecordingStarted) {
-        unlistenRecordingStarted();
-        console.log('🧹 Recording started listener cleaned up');
+  useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+    recordingService.onRecordingStopped(async payload => {
+      const meetingId = meetingIdRef.current;
+      if (!meetingId || !payload.folder_path) return;
+      try {
+        const metadata = await indexedDBService.getMeetingMetadata(meetingId);
+        if (metadata) await indexedDBService.saveMeetingMetadata({ ...metadata, folderPath: payload.folder_path });
+      } catch (error) {
+        console.error('Failed to update recording recovery metadata:', error);
       }
-      if (unlistenRecordingStopped) {
-        unlistenRecordingStopped();
-        console.log('🧹 Recording stopped listener cleaned up');
-      }
-    };
-  }, [currentMeetingId]);
+    }).then(dispose => { if (cancelled) dispose(); else unlisten = dispose; }).catch(console.error);
+    return () => { cancelled = true; unlisten?.(); };
+  }, []);
 
   // Main transcript buffering logic with sequence_id ordering
   useEffect(() => {
@@ -303,6 +261,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
 
           // Create transcript for buffer with NEW timestamp fields
           const newTranscript: Transcript = {
+            recording_id: update.recording_id,
             id: `${Date.now()}-${transcriptCounter++}`,
             text: update.text,
             timestamp: update.timestamp,
@@ -321,8 +280,9 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           console.log(`✅ MAIN LISTENER: Buffered transcript with sequence_id ${update.sequence_id}. Buffer size: ${transcriptBuffer.size}, Last processed: ${lastProcessedSequence}`);
 
           // Save to IndexedDB (non-blocking)
-          if (currentMeetingId) {
-            indexedDBService.saveTranscript(currentMeetingId, update)
+          const meetingId = update.recording_id ? `meeting-${update.recording_id}` : meetingIdRef.current;
+          if (meetingId) {
+            indexedDBService.saveTranscript(meetingId, update)
               .catch(err => console.warn('IndexedDB save failed:', err));
           }
 
@@ -355,7 +315,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         console.log('🧹 CLEANUP: MAIN transcript listener cleaned up');
       }
     };
-  }, [currentMeetingId]); // Add currentMeetingId dependency
+  }, []);
 
   // Sync transcript history and meeting name from backend on reload
   // This fixes the issue where reloading during active recording causes state desync
@@ -373,6 +333,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
           // Convert backend format to frontend Transcript format
           const formattedTranscripts: Transcript[] = history.map((segment: any) => ({
             id: segment.id,
+            recording_id: recordingState.recordingId,
             text: segment.text,
             timestamp: segment.display_time, // Use display_time for UI
             sequence_id: segment.sequence_id,
@@ -407,7 +368,6 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
   const addTranscript = useCallback((update: TranscriptUpdate) => {
     console.log('🎯 addTranscript called with:', {
       sequence_id: update.sequence_id,
-      text: update.text.substring(0, 50) + '...',
       timestamp: update.timestamp,
       is_partial: update.is_partial
     });
@@ -433,7 +393,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
         t => t.text === update.text && t.timestamp === update.timestamp
       );
       if (exists) {
-        console.log('🚫 Duplicate transcript detected, skipping:', update.text.substring(0, 30) + '...');
+        console.log('Duplicate transcript detected, skipping:', update.sequence_id);
         return prev;
       }
 
@@ -444,7 +404,6 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       console.log('✅ Added new transcript. New count:', sorted.length);
       console.log('📝 Latest transcript:', {
         id: newTranscript.id,
-        text: newTranscript.text.substring(0, 30) + '...',
         sequence_id: newTranscript.sequence_id
       });
 
@@ -482,7 +441,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
   // Clear transcripts (used when starting new recording)
   const clearTranscripts = useCallback(() => {
     setTranscripts([]);
-    // Don't clear currentMeetingId here - it will be set by recording-started event
+    // The native recording ID is synchronized separately.
   }, []);
 
   // Mark current meeting as saved in IndexedDB
@@ -501,6 +460,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       await indexedDBService.markMeetingSaved(meetingId);
 
       // Clear both sources
+      meetingIdRef.current = null;
       setCurrentMeetingId(null);
       sessionStorage.removeItem('indexeddb_current_meeting_id');
     } catch (error) {

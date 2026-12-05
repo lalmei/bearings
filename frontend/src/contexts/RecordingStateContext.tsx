@@ -28,6 +28,7 @@ export enum RecordingStatus {
 }
 
 interface RecordingState {
+  recordingId?: string;
   audioInputs?: RecordingInputLevels;
   isRecording: boolean;           // Is a recording session active
   isPaused: boolean;              // Is the recording paused
@@ -73,6 +74,7 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
   });
 
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const recordingGeneration = useRef(0);
 
   // NEW: Status setter with logging
   const setStatus = useCallback((status: RecordingStatus, message?: string) => {
@@ -91,10 +93,13 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
    */
   const syncWithBackend = async () => {
     try {
+      const generation = recordingGeneration.current;
       const backendState = await recordingService.getRecordingState();
+      if (generation !== recordingGeneration.current) return;
 
       setState(prev => ({
         ...prev,
+        recordingId: backendState.is_recording ? backendState.recording_id : undefined,
         audioInputs: backendState.audio_inputs,
         isRecording: backendState.is_recording,
         isPaused: backendState.is_paused,
@@ -103,7 +108,6 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
         activeDuration: backendState.active_duration,
       }));
 
-      console.log('[RecordingStateContext] Synced with backend:', backendState);
     } catch (error) {
       console.error('[RecordingStateContext] Failed to sync with backend:', error);
       // Don't update state on error - keep current state
@@ -143,10 +147,11 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
     const setupListeners = async () => {
       try {
         // Recording started
-        const unlistenStarted = await recordingService.onRecordingStarted(() => {
-          console.log('[RecordingStateContext] Recording started event');
+        const unlistenStarted = await recordingService.onRecordingStarted(recordingId => {
+          recordingGeneration.current++;
           setState(prev => ({
             ...prev,
+            recordingId,
             audioInputs: undefined,
             isRecording: true,
             isPaused: false,
@@ -176,8 +181,8 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
         unsubscribers.push(unlistenShutdown);
 
         // Recording stopped
-        const unlistenStopped = await recordingService.onRecordingStopped((payload) => {
-          console.log('[RecordingStateContext] Recording stopped event:', payload);
+        const unlistenStopped = await recordingService.onRecordingStopped(() => {
+          recordingGeneration.current++;
           setState(prev => {
             // Set status to STOPPING if not already in stop flow
             // This ensures smooth UI transition for tray/keyboard stops
@@ -193,6 +198,7 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
               ...prev,
               status: newStatus,
               statusMessage: newStatus === RecordingStatus.STOPPING ? 'Stopping recording...' : prev.statusMessage,
+              recordingId: undefined,
               audioInputs: undefined,
               isRecording: false,
               isPaused: false,

@@ -185,6 +185,7 @@ pub async fn wake_audio_connection_for_swap(speaker_device_name: &str) -> Result
 
 /// Simplified recording manager that coordinates all audio components
 pub struct RecordingManager {
+    recording_id: uuid::Uuid,
     state: Arc<RecordingState>,
     stream_manager: AudioStreamManager,
     pipeline_manager: AudioPipelineManager,
@@ -205,6 +206,7 @@ impl RecordingManager {
         let (device_monitor, device_event_receiver) = AudioDeviceMonitor::new();
 
         Self {
+            recording_id: uuid::Uuid::new_v4(),
             state,
             stream_manager,
             pipeline_manager,
@@ -487,6 +489,10 @@ impl RecordingManager {
     /// Check if recording is active (recording and not paused)
     pub fn is_active(&self) -> bool {
         self.state.is_active()
+    }
+
+    pub(crate) fn recording_id(&self) -> uuid::Uuid {
+        self.recording_id
     }
 
     pub(crate) fn input_levels(&self) -> super::recording_state::RecordingInputLevels {

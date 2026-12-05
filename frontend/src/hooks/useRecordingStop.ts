@@ -15,6 +15,44 @@ import {
   detectAndCacheSummaryLanguage,
 } from '@/lib/summary-language-preferences';
 
+async function finishRecordingTranscript(
+  meetingId: string,
+  folderPath: string | null,
+  finalModel: string | undefined,
+  hasTranscript: boolean,
+) {
+  if (!folderPath) {
+    if (finalModel) toast.warning('No saved audio was available for the Whisper pass. The live transcript was kept.');
+    return;
+  }
+
+  if (finalModel) {
+    toast.info('Preparing the final transcript with Whisper.');
+    try {
+      await invoke('call_helper_finalize', { meetingId, model: finalModel });
+      hasTranscript = true;
+      toast.success('Whisper final transcript is ready.');
+    } catch {
+      toast.warning('Final transcription did not finish. The live transcript was kept.');
+    }
+  }
+
+  if (!hasTranscript) return;
+  try {
+    if (await invoke<boolean>('supports_local_speaker_labels')) {
+      const notification = toast.loading('Labeling speakers on this Mac…');
+      try {
+        const count = await invoke<number>('label_meeting_speakers', { meetingId, automatic: true });
+        toast.success(`Labeled ${count} transcript ${count === 1 ? 'segment' : 'segments'}`, { id: notification });
+      } catch (error) {
+        toast.warning('Could not label speakers automatically', { id: notification, description: String(error) });
+      }
+    }
+  } catch {
+    // Checking optional support should never interrupt saving a recording.
+  }
+}
+
 type SummaryStatus = 'idle' | 'processing' | 'summarizing' | 'regenerating' | 'completed' | 'error';
 
 interface UseRecordingStopReturn {
@@ -249,8 +287,6 @@ export function useRecordingStop(
           transcript_count: freshTranscripts.length,
           meeting_name: savedMeetingName || meetingTitle,
           folder_path: folderPath,
-          sample_text: freshTranscripts.length > 0 ? freshTranscripts[0].text.substring(0, 50) + '...' : 'none',
-          last_transcript: freshTranscripts.length > 0 ? freshTranscripts[freshTranscripts.length - 1].text.substring(0, 30) + '...' : 'none',
         });
 
         try {
@@ -295,17 +331,14 @@ export function useRecordingStop(
           console.log('   folder_path:', folderPath);
 
           const finalModel = takeCallHelperFinalPass();
-          if (finalModel && folderPath) {
-            toast.info('Preparing the final transcript with Whisper.');
-            void invoke('call_helper_finalize', { meetingId, model: finalModel })
-              .then(() => toast.success('Whisper final transcript is ready.'))
-              .catch(() => toast.warning('Final transcription did not finish. The live transcript was kept.'));
-          } else if (finalModel) {
-            toast.warning('No saved audio was available for the Whisper pass. The live transcript was kept.');
-          }
+          void finishRecordingTranscript(meetingId, folderPath, finalModel, freshTranscripts.length > 0);
 
           // Mark meeting as saved in IndexedDB (for recovery system)
-          retainLiveCallNotes(sessionStorage.getItem('indexeddb_current_meeting_id'), meetingId);
+          try {
+            await retainLiveCallNotes(sessionStorage.getItem('indexeddb_current_meeting_id'), meetingId, freshTranscripts);
+          } catch {
+            toast.error('Meeting saved, but call notes could not be stored.');
+          }
           await markMeetingAsSaved();
 
           // Clean up session storage

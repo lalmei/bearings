@@ -476,8 +476,10 @@ The standalone command needs FFmpeg on PATH. It prints a JSON array with
 start of the selected audio track). A speaker index is not a person's identity.
 Audio is decoded to a private temporary directory and removed on exit.
 
-Open a finished meeting with saved audio and choose **Label speakers**. Each
-timed transcript segment gets a label only when one speaker clearly dominates.
+Bearings labels speakers in the background after saving a recorded meeting with
+audio. If **Final transcript** is enabled, labeling starts after the Whisper
+pass. Open a finished meeting and choose **Label speakers** to run it again.
+Each timed transcript segment gets a label only when one speaker clearly dominates.
 Mixed or uncertain segments remain unlabeled; the transcript text is unchanged.
 **Copy** includes available labels in Markdown. The model handles at most eight
 speakers. This does not add live labels.
@@ -509,7 +511,7 @@ This Bearings build rejects external summary providers and has no usage analytic
 If an installed Whisper Large model is found, the **Final transcript** checkbox
 is selected when the helper is enabled. With that option on, Bearings saves the
 live transcript first and runs a local batch pass on the saved recording. A
-failed or empty pass doesn't replace it. Label speakers after the batch pass.
+failed or empty pass doesn't replace it. Speaker labeling then uses the available transcript.
 Live ASR still uses the configured provider; this does not install Nemotron ASR.
 
 For a quick check, add the [fictional call reference notes](examples/call-helper-demo.md).

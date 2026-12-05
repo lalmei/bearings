@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import Image from 'next/image';
+import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { Minimize2, Pin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,23 +11,41 @@ import { LiveCallReply } from '@/components/LiveCallReply';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { useTranscripts } from '@/contexts/TranscriptContext';
-import { callTurnKey, decodeCallResult, FINAL_MODELS, indexCallSources, prepareCallTurn, setCallHelperFinalPass, type CallHighlight, type CallSource } from '@/lib/call-helper';
-import { captureCallNotes, COMPACT_CALL_CHANNEL, saveLiveCallNotes, type CallNote, type CallReply, type CompactCallAction, type CompactCallSnapshot } from '@/lib/live-call';
+import { callTurnKey, decodeCallResult, FINAL_MODELS, indexCallSources, mergeCallTurns, prepareCallTurn, setCallHelperFinalPass, type CallHighlight, type CallSource } from '@/lib/call-helper';
+import { collectCallNotes, COMPACT_CALL_CHANNEL, saveLiveCallNotes, type CallNote, type CallReply, type CompactCallAction, type CompactCallSnapshot } from '@/lib/live-call';
 import type { RawModelInfo } from '@/hooks/useTranscriptionModels';
 
 const MAX_FILES = 8;
 const MAX_BYTES = 1024 * 1024;
 const MAX_TOTAL_BYTES = 4 * MAX_BYTES;
+const MATERIAL_FORMAT = /\.(txt|md|tex|csv|tsv)$/i;
+
+function allowDirectorySelection(input: HTMLInputElement | null) {
+  input?.setAttribute('webkitdirectory', '');
+}
 
 type Request = NonNullable<ReturnType<typeof prepareCallTurn>> & { key: string; at?: number };
 
-export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighlight | null) => void }) {
-  const { transcripts, currentMeetingId } = useTranscripts();
-  const { isRecording, isPaused, isStopping } = useRecordingState();
-  const { transcriptModelConfig } = useConfig();
+type CallHelperView = 'reply' | 'notes' | 'recap';
+
+export function CallHelper({
+  onHighlight, view, setView, inlineReplyAnchor,
+}: {
+  onHighlight: (highlight: CallHighlight | null) => void;
+  view: CallHelperView;
+  setView: (view: CallHelperView) => void;
+  inlineReplyAnchor?: HTMLDivElement | null;
+}) {
+  const { transcripts: allTranscripts } = useTranscripts();
+  const { isRecording, isPaused, isStopping, recordingId } = useRecordingState();
+  const currentMeetingId = recordingId ? 'meeting-' + recordingId : null;
+  const transcripts = useMemo(() => allTranscripts.filter(turn => turn.recording_id === recordingId), [allTranscripts, recordingId]);
+  const { transcriptModelConfig, modelConfig } = useConfig();
+  const configuredLiveModel = modelConfig.provider === 'builtin-ai' ? modelConfig.model : '';
   const recording = isRecording && !isStopping;
   const localCaptions = ['localWhisper', 'parakeet'].includes(transcriptModelConfig.provider);
   const [files, setFiles] = useState<CallSource[]>([]);
+  const [project, setProject] = useState<string>();
   const [fileError, setFileError] = useState('');
   const [model, setModel] = useState<string | null>();
   const [modelRetry, setModelRetry] = useState(0);
@@ -34,13 +53,14 @@ export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighl
   const [finalEnabled, setFinalEnabled] = useState(false);
   const [paused, setPaused] = useState(false);
   const [active, setActive] = useState<CallReply | null>(null);
+  const visibleReply = useRef<CallReply | null>(null);
+  visibleReply.current = active;
   const [pinned, setPinned] = useState<CallReply | null>(null);
   const [queue, setQueue] = useState<CallReply[]>([]);
   const [checking, setChecking] = useState<Request | null>(null);
   const [saved, setSaved] = useState<CallNote[]>([]);
-  const [view, setView] = useState<'reply' | 'notes' | 'recap'>('reply');
   const index = useMemo(() => indexCallSources(files), [files]);
-  const seen = useRef(new Map<string, string>());
+  const seen = useRef(new Map<string, { text: string; id: string }>());
   const pending = useRef<Request[]>([]);
   const inFlight = useRef<Request | null>(null);
   const epoch = useRef(0);
@@ -56,10 +76,14 @@ export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighl
       if (!previousRecording.current) return;
       previousRecording.current = false;
       setFiles([]);
+      setProject(undefined);
       scopedMeeting.current = null;
     } else {
       if (previousRecording.current && scopedMeeting.current === currentMeetingId) return;
-      if (previousRecording.current && scopedMeeting.current && currentMeetingId) setFiles([]);
+      if (previousRecording.current && scopedMeeting.current && currentMeetingId) {
+        setFiles([]);
+        setProject(undefined);
+      }
       previousRecording.current = true;
       scopedMeeting.current = currentMeetingId;
     }
@@ -73,7 +97,7 @@ export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighl
     setPaused(false);
     setSaved([]);
     setView('reply');
-  }, [recording, currentMeetingId]);
+  }, [recording, currentMeetingId, setView]);
 
   useEffect(() => {
     if (!recording || !localCaptions) {
@@ -82,27 +106,28 @@ export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighl
     }
     let cancelled = false;
     setModel(undefined);
-    invoke<string | null>('builtin_ai_get_available_summary_model').then(async available => {
+    const prepare = async () => {
+      const available = configuredLiveModel || await invoke<string | null>('builtin_ai_get_available_summary_model');
       if (available) await invoke('call_helper_prepare', { model: available });
       if (!cancelled) setModel(available);
-    }).catch(() => { if (!cancelled) setModel(null); });
+    };
+    prepare().catch(() => { if (!cancelled) setModel(null); });
     invoke<RawModelInfo[]>('whisper_get_available_models').then(models => {
       if (!cancelled) setFinalModel(FINAL_MODELS.find(name => models.some(item => item.name === name && item.status === 'Available')));
     }).catch(() => { if (!cancelled) setFinalModel(undefined); });
     setFinalEnabled(false);
     return () => { cancelled = true; };
-  }, [recording, localCaptions, modelRetry]);
+  }, [recording, localCaptions, modelRetry, configuredLiveModel]);
 
   useEffect(() => {
     if (!recording || !currentMeetingId || !localCaptions) return;
-    const finals = new Map(transcripts.filter(turn => !turn.is_partial && turn.text.trim()).map(turn => [callTurnKey(turn), turn]));
-    const stable = Array.from(finals.values());
+    const stable = mergeCallTurns(transcripts).filter(turn => !turn.is_partial && turn.text.trim());
     for (const [position, turn] of stable.entries()) {
       const key = callTurnKey(turn);
       const previous = seen.current.get(key);
       const meaning = turn.text.trim();
-      if (previous === meaning) continue;
-      seen.current.set(key, meaning);
+      if (previous?.text === meaning) continue;
+      seen.current.set(key, { text: meaning, id: turn.id });
       if (previous !== undefined) {
         pending.current = pending.current.filter(request => request.key !== key);
         setQueue(items => items.filter(item => item.key !== key));
@@ -111,7 +136,7 @@ export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighl
         setChecking(item => item?.key === key ? null : item);
       }
       if (paused || isPaused) continue;
-      const prepared = prepareCallTurn(index, turn, stable.slice(Math.max(0, position - 4), position));
+      const prepared = prepareCallTurn(index, turn, stable.slice(Math.max(0, position - 30), position));
       if (prepared) pending.current.push({ ...prepared, key, at: turn.audio_start_time });
     }
   }, [transcripts, currentMeetingId, recording, localCaptions, paused, isPaused, index]);
@@ -125,8 +150,12 @@ export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighl
       pending.current.shift();
       const reply = { key: request.key, highlight: request.highlight, heard: request.heard, at: request.at };
       function publish(result: CallReply) {
-        if (snapshot.current.active) setQueue(items => [...items, result]);
-        else setActive(result);
+        if (visibleReply.current) {
+          setQueue(items => [...items, result]);
+        } else {
+          visibleReply.current = result;
+          setActive(result);
+        }
       }
       if (!request.sources.length) {
         publish({ ...reply, status: files.length ? 'incomplete' : 'missing' });
@@ -137,11 +166,10 @@ export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighl
         return;
       }
       const generation = epoch.current;
-      const meaning = seen.current.get(request.key);
       const isCurrent = () => {
         const current = runtime.current;
         return generation === epoch.current && current.recording && !current.paused && !current.isPaused
-          && current.currentMeetingId === currentMeetingId && meaning === seen.current.get(request.key);
+          && current.currentMeetingId === currentMeetingId && request.highlight.turnId === seen.current.get(request.key)?.id;
       };
       inFlight.current = request;
       setChecking(request);
@@ -173,10 +201,7 @@ export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighl
     setChecking(null);
   }, [isPaused]);
 
-  const notes = useMemo(() => {
-    const finals = new Map(transcripts.filter(turn => !turn.is_partial).map(turn => [callTurnKey(turn), turn]));
-    return [...Array.from(finals, ([key, turn]) => captureCallNotes(turn, key)).flat(), ...saved];
-  }, [transcripts, saved]);
+  const notes = useMemo(() => [...collectCallNotes(transcripts), ...saved], [transcripts, saved]);
 
   useEffect(() => {
     if (!recording || !currentMeetingId || !notes.length) return;
@@ -252,10 +277,15 @@ export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighl
     channel.current?.postMessage({ snapshot: snapshot.current });
   }, [recording, currentMeetingId, active, checking, pinned, queue.length, paused, notes]);
 
-  const loadFiles = async (event: ChangeEvent<HTMLInputElement>) => {
-    const chosen = Array.from(event.currentTarget.files ?? []);
+  const loadFiles = async (event: ChangeEvent<HTMLInputElement>, projectFolder = false) => {
+    const all = Array.from(event.currentTarget.files ?? []);
+    const chosen = projectFolder ? all.filter(file => MATERIAL_FORMAT.test(file.name)) : all;
     event.currentTarget.value = '';
-    if (!chosen.length) return;
+    if (!all.length) return;
+    if (!chosen.length) {
+      setFileError('This folder has no supported text materials.');
+      return;
+    }
     const meeting = currentMeetingId;
     setFileError('');
     if (chosen.length > MAX_FILES || chosen.reduce((bytes, file) => bytes + file.size, 0) > MAX_TOTAL_BYTES
@@ -264,12 +294,16 @@ export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighl
       return;
     }
     try {
-      const selected = await Promise.all(chosen.map(async file => ({ name: file.name, text: await file.text() })));
+      const selected = await Promise.all(chosen.map(async file => ({ name: projectFolder ? file.webkitRelativePath || file.name : file.name, text: await file.text() })));
       if (runtime.current.currentMeetingId === meeting) {
         epoch.current++;
         pending.current = [];
         setChecking(null);
+        setActive(null);
+        setPinned(null);
+        setQueue([]);
         setFiles(selected);
+        setProject(projectFolder ? chosen[0].webkitRelativePath.split('/')[0] || undefined : undefined);
       }
     } catch {
       setFileError('Could not read one of the selected files.');
@@ -277,8 +311,25 @@ export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighl
   };
 
   const openPoint = [...notes].reverse().find(note => note.kind === 'Open question');
+  const replyPanel = (
+    <div id="live-call-reply" hidden={view !== 'reply'} className="space-y-2">
+      {presentation ? <LiveCallReply reply={presentation} /> : (
+        <p role="status" className="text-gray-600">{!localCaptions ? 'Choose local Whisper or Parakeet for live suggestions.' : paused ? 'Suggestions paused. Notes continue.' : model === null ? 'The Built-in AI model is unavailable.' : transcripts.length ? 'Listening' : 'No suggestions yet'}</p>
+      )}
+      {model === null && <Button variant="ghost" size="sm" onClick={() => setModelRetry(value => value + 1)}>Check model again</Button>}
+      <div className="flex flex-wrap gap-1">
+        {active?.result && <>
+          <Button variant="outline" size="sm" onClick={() => act('pin')} aria-pressed={pinned?.key === active.key}><Pin size={14} />{pinned?.key === active.key ? 'Pinned' : 'Pin'}</Button>
+          <Button variant="outline" size="sm" onClick={() => act('save')}>{saved.some(note => note.key === active.key) ? 'Saved to notes' : 'Save to notes'}</Button>
+        </>}
+        {queue.length > 0 && <Button variant="outline" size="sm" onClick={() => act('next')}>Next answer ({queue.length})</Button>}
+        {pinned && pinned.key !== active?.key && <Button variant="outline" size="sm" onClick={() => act('pinned')}>Show pinned reply</Button>}
+      </div>
+      {openPoint && <p><strong>Still to cover</strong><br />{openPoint.text}</p>}
+    </div>
+  );
   return (
-    <section id="live-call-helper" aria-label="Call helper" className="w-full space-y-3 p-4 text-sm">
+    <section id="live-call-helper" aria-label="Call helper" className="w-full min-w-0 space-y-3 p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 font-semibold"><Image src="/logo.svg" alt="" width={20} height={20} />Call helper</h2>
         {recording && <div className="flex gap-1">
@@ -289,10 +340,14 @@ export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighl
       <details className="rounded-md border p-2">
         <summary className="cursor-pointer font-medium">Linked materials{files.length ? ' · ' + files.length : ''}</summary>
         <label className="mt-2 block text-xs">Link material for this call
-          <input className="mt-1 block max-w-full" type="file" multiple accept=".txt,.md,.tex,.csv,.tsv" onChange={loadFiles} />
+          <input className="mt-1 block max-w-full" type="file" multiple accept=".txt,.md,.tex,.csv,.tsv" onChange={event => void loadFiles(event)} />
         </label>
+        <label className="mt-2 block text-xs">Link project folder
+          <input className="mt-1 block max-w-full" ref={allowDirectorySelection} type="file" onChange={event => void loadFiles(event, true)} />
+        </label>
+        {project && <p className="mt-2 break-words text-xs font-medium">Active project · {project}</p>}
         {files.length > 0 && <p className="mt-2 break-words text-xs">{files.map(file => file.name).join(', ')}{' '}
-          <button className="underline" type="button" onClick={() => { epoch.current++; pending.current = []; setChecking(null); setFiles([]); }}>Remove links</button>
+          <button className="underline" type="button" onClick={() => { epoch.current++; pending.current = []; setChecking(null); setActive(null); setPinned(null); setQueue([]); setFiles([]); setProject(undefined); }}>Remove links</button>
         </p>}
       </details>
       {fileError && <p role="status" className="text-sm text-red-800">{fileError}</p>}
@@ -303,21 +358,7 @@ export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighl
             <Button variant="ghost" size="sm" aria-pressed={view === 'notes'} onClick={() => setView('notes')}>Notes</Button>
             <Button variant="ghost" size="sm" aria-pressed={view === 'recap'} onClick={() => setView('recap')}>Catch me up</Button>
           </div>
-          <div hidden={view !== 'reply'} className="space-y-2">
-            {presentation ? <LiveCallReply reply={presentation} /> : (
-              <p role="status" className="text-gray-600">{!localCaptions ? 'Choose local Whisper or Parakeet for live suggestions.' : paused ? 'Suggestions paused. Notes continue.' : model === null ? 'The Built-in AI model is unavailable.' : transcripts.length ? 'Listening' : 'No suggestions yet'}</p>
-            )}
-            {model === null && <Button variant="ghost" size="sm" onClick={() => setModelRetry(value => value + 1)}>Check model again</Button>}
-            <div className="flex flex-wrap gap-1">
-              {active?.result && <>
-                <Button variant="outline" size="sm" onClick={() => act('pin')} aria-pressed={pinned?.key === active.key}><Pin size={14} />{pinned?.key === active.key ? 'Pinned' : 'Pin'}</Button>
-                <Button variant="outline" size="sm" onClick={() => act('save')}>{saved.some(note => note.key === active.key) ? 'Saved to notes' : 'Save to notes'}</Button>
-              </>}
-              {queue.length > 0 && <Button variant="outline" size="sm" onClick={() => act('next')}>Next answer ({queue.length})</Button>}
-              {pinned && pinned.key !== active?.key && <Button variant="outline" size="sm" onClick={() => act('pinned')}>Show pinned reply</Button>}
-            </div>
-            {openPoint && <p><strong>Still to cover</strong><br />{openPoint.text}</p>}
-          </div>
+          {inlineReplyAnchor ? createPortal(replyPanel, inlineReplyAnchor) : replyPanel}
           {view !== 'reply' && <LiveCallNotes notes={notes} recap={view === 'recap'} />}
           {finalModel && <label className="flex items-center gap-2 text-xs text-gray-600">
             <input type="checkbox" checked={finalEnabled} onChange={event => {

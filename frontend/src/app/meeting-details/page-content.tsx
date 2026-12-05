@@ -5,6 +5,8 @@ import { MeetingSummary, SummaryProcessResponse } from '@/types';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
+import { LiveCallNotes } from '@/components/LiveCallNotes';
+import { readLiveCallNotes, type CallNote } from '@/lib/live-call';
 import { TranscriptPanel } from '@/components/MeetingDetails/TranscriptPanel';
 import { SummaryPanel } from '@/components/MeetingDetails/SummaryPanel';
 import { MeetingDetailsSplitView, type MeetingDetailsTab } from '@/components/MeetingDetails/MeetingDetailsSplitView';
@@ -136,6 +138,17 @@ export default function PageContent({
     blockNoteSummaryRef: meetingData.blockNoteSummaryRef,
   });
 
+  const [liveNotes, setLiveNotes] = useState<CallNote[]>([]);
+  const meetingId = meeting.id as string;
+  useEffect(() => {
+    let current = true;
+    setLiveNotes([]);
+    readLiveCallNotes(meetingId).then(notes => {
+      if (current) setLiveNotes(notes);
+    }).catch(() => {});
+    return () => { current = false; };
+  }, [meetingId]);
+
   const meetingOperations = useMeetingOperations({
     meeting,
   });
@@ -194,25 +207,33 @@ export default function PageContent({
             setActiveTab(tab);
           }}
           transcript={
-            <TranscriptPanel
-              transcripts={meetingData.transcripts}
-              customPrompt={customPrompt}
-              onPromptChange={setCustomPrompt}
-              onCopyTranscript={copyOperations.handleCopyTranscript}
-              onOpenMeetingFolder={meetingOperations.handleOpenMeetingFolder}
-              isRecording={isRecording}
-              disableAutoScroll={true}
-              usePagination={true}
-              segments={segments}
-              hasMore={hasMore}
-              isLoadingMore={isLoadingMore}
-              totalCount={totalCount}
-              loadedCount={loadedCount}
-              onLoadMore={onLoadMore}
-              meetingId={meeting.id}
-              meetingFolderPath={meeting.folder_path}
-              onRefetchTranscripts={onRefetchTranscripts}
-            />
+            <div className="flex h-full min-h-0 flex-col">
+              {liveNotes.length > 0 && <details className="shrink-0 border-b px-4 py-2 text-sm">
+                <summary className="cursor-pointer font-semibold">Call notes</summary>
+                <div className="mt-2 max-h-48 overflow-auto"><LiveCallNotes notes={liveNotes} /></div>
+              </details>}
+              <div className="min-h-0 flex-1">
+                <TranscriptPanel
+                  transcripts={meetingData.transcripts}
+                  customPrompt={customPrompt}
+                  onPromptChange={setCustomPrompt}
+                  onCopyTranscript={copyOperations.handleCopyTranscript}
+                  onOpenMeetingFolder={meetingOperations.handleOpenMeetingFolder}
+                  isRecording={isRecording}
+                  disableAutoScroll={true}
+                  usePagination={true}
+                  segments={segments}
+                  hasMore={hasMore}
+                  isLoadingMore={isLoadingMore}
+                  totalCount={totalCount}
+                  loadedCount={loadedCount}
+                  onLoadMore={onLoadMore}
+                  meetingId={meeting.id}
+                  meetingFolderPath={meeting.folder_path}
+                  onRefetchTranscripts={onRefetchTranscripts}
+                />
+              </div>
+            </div>
           }
           summary={
             <SummaryPanel

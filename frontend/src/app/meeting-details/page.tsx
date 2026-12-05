@@ -52,10 +52,14 @@ function MeetingDetailsContent() {
 
   useEffect(() => {
     if (!meetingId) return;
-    const subscription = listen<{ meeting_id: string }>('retranscription-complete', event => {
-      if (event.payload.meeting_id === meetingId) void refetch();
-    });
-    return () => { void subscription.then(unlisten => unlisten()).catch(() => {}); };
+    const subscriptions = ['retranscription-complete', 'speaker-labeling-complete'].map(eventName =>
+      listen<{ meeting_id: string }>(eventName, event => {
+        if (event.payload.meeting_id === meetingId) void refetch();
+      })
+    );
+    return () => {
+      subscriptions.forEach(subscription => { void subscription.then(unlisten => unlisten()).catch(() => {}); });
+    };
   }, [meetingId, refetch]);
 
   // Check if gemma3:1b model is available in Ollama

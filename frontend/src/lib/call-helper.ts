@@ -175,7 +175,7 @@ export function decodeCallResult(raw: string, candidates: CallPassage[]): CallRe
     const sources = candidates.filter(candidate => ids.includes(candidate.id));
     if (value.kind === 'brief' && !sources.length) return;
     const followup = typeof value.followup === 'string' && value.followup.trim() ? clip(value.followup.trim(), 240) : undefined;
-    return { kind: value.kind, topic: clip(value.topic.trim(), 80), advice: clip(value.advice.trim(), 500), sources, ...(followup ? { followup } : {}) };
+    return { kind: followup ? 'ask' : value.kind, topic: clip(value.topic.trim(), 80), advice: clip(value.advice.trim(), 500), sources, ...(followup ? { followup } : {}) };
   } catch { return; }
 }
 
@@ -196,6 +196,18 @@ export function callTurnKey(turn: LiveCallTurn): string {
   return turn.audio_start_time === undefined ? turn.id : String(turn.audio_start_time);
 }
 
+export function mergeCallTurns<T extends LiveCallTurn>(turns: T[]): T[] {
+  const unique = new Map<string, T>();
+  for (const turn of turns) {
+    const key = callTurnKey(turn);
+    const previous = unique.get(key);
+    if (!previous || previous.is_partial || (!turn.is_partial && turn.text.trim() !== previous.text.trim())) {
+      unique.set(key, turn);
+    }
+  }
+  return Array.from(unique.values());
+}
+
 export function prepareCallTurn(
   index: CallIndex,
   turn: LiveCallTurn,
@@ -213,8 +225,20 @@ export function prepareCallTurn(
   const start = (trigger.index ?? 0) + trigger[0].length - trigger[0].trimStart().length;
   const end = start + trigger[0].trim().length;
   const heard = clip(turn.text.slice(start, end), 580);
-  const context = clip(earlier.filter(item => !item.is_partial).slice(-4).map(item => item.text).join('\n'), 960);
+  const finalizedEarlier = earlier.filter(item => !item.is_partial);
+  const context = clip(finalizedEarlier.slice(-4).map(item => item.text).join('\n'), 960);
   const lookup = lookupCallContext(index, heard, context, focus);
+  const onCall = finalizedEarlier.flatMap(item => {
+    const at = item.audio_start_time;
+    if (at === undefined || !/^(?:agreed|we agreed|we decided|let['’]s|i['’]ll|i will|we['’]ll|we will)\b/i.test(item.text.trim())) return [];
+    const time = [Math.floor(at / 60), Math.floor(at % 60)].map(value => String(value).padStart(2, '0')).join(':');
+    return [{ name: 'Call transcript', text: '## ' + time + '\n' + clip(item.text, 440) }];
+  });
+  const callPassage = lookupCallContext(indexCallSources(onCall), heard, context).sources[0];
+  if (callPassage) {
+    const nextId = Math.max(0, ...lookup.sources.map(source => source.id)) + 1;
+    lookup.sources = [...lookup.sources.slice(0, 2), { ...callPassage, id: nextId }];
+  }
   if (!lookup.sources.length && !/\b(?:brief|document|report|file|policy|notes|scope|pilot|rollout|kickoff|export)\b/i.test(heard + ' ' + context)) return;
   return { ...lookup, highlight: { turnId: turn.id, start, end }, heard, context };
 }

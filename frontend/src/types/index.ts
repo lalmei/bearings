@@ -5,6 +5,7 @@ export interface Message {
 }
 
 export interface Transcript {
+  recording_id?: string;
   id: string;
   text: string;
   timestamp: string; // Wall-clock time (e.g., "14:30:05")
@@ -20,6 +21,7 @@ export interface Transcript {
 }
 
 export interface TranscriptUpdate {
+  recording_id?: string;
   text: string;
   timestamp: string; // Wall-clock time for reference
   source: string;

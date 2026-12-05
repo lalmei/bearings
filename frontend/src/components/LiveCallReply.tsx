@@ -5,14 +5,16 @@ import type { CallReply } from '@/lib/live-call';
 
 export function LiveCallReply({ reply }: { reply: CallReply }) {
   const { result } = reply;
+  const status = {
+    checking: 'Checking linked materials…',
+    missing: 'Link material for this question.',
+    unavailable: 'Couldn’t check the material. Check the Built-in AI model in Settings.',
+    incomplete: 'The available evidence is incomplete.',
+    answer: '',
+  }[reply.status];
   return (
     <section aria-label="Suggested reply" className="space-y-2 rounded-lg bg-violet-50 p-3 text-sm text-gray-900">
-      <p role="status">
-        {reply.status === 'checking' && 'Checking linked materials…'}
-        {reply.status === 'missing' && 'Link material for this question.'}
-        {reply.status === 'unavailable' && 'Couldn’t check the material. Check the Built-in AI model in Settings.'}
-        {reply.status === 'incomplete' && 'The linked material only answers part of this question.'}
-      </p>
+      {status && <p role="status">{status}</p>}
       {result && <p className="font-medium">{result.advice}</p>}
       {result?.followup && <p><strong>Ask next</strong> · {result.followup}</p>}
       {result?.sources.map(source => (

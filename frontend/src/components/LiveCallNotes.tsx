@@ -5,6 +5,7 @@ import { formatCallTime, type CallNote } from '@/lib/live-call';
 export function LiveCallNotes({ notes, recap = false }: { notes: CallNote[]; recap?: boolean }) {
   const material = recap ? notes.filter(note => note.kind !== 'Saved suggestion').slice(-8) : notes;
   if (!material.length) return <p className="text-sm text-gray-600">No decisions or commitments captured yet.</p>;
+  const openQuestion = [...material].reverse().find(note => note.kind === 'Open question' && note.text.endsWith('?'));
   const times = material.flatMap(note => note.at === undefined ? [] : [note.at]);
   return (
     <div className="space-y-3 text-sm">
@@ -28,6 +29,10 @@ export function LiveCallNotes({ notes, recap = false }: { notes: CallNote[]; rec
           </section>
         );
       })}
+      {recap && openQuestion && <section>
+        <h3 className="font-semibold">What to ask next</h3>
+        <p>{openQuestion.text}</p>
+      </section>}
     </div>
   );
 }

@@ -21,6 +21,7 @@ export interface RecordingInputLevels {
 }
 
 export interface RecordingState {
+  recording_id?: string;
   audio_inputs?: RecordingInputLevels;
   is_recording: boolean;
   is_paused: boolean;
@@ -146,8 +147,8 @@ export class RecordingService {
    * @param callback - Function to call when recording starts
    * @returns Promise that resolves to unlisten function
    */
-  async onRecordingStarted(callback: () => void): Promise<UnlistenFn> {
-    return listen('recording-started', callback);
+  async onRecordingStarted(callback: (recordingId?: string) => void): Promise<UnlistenFn> {
+    return listen<{ recording_id?: string }>('recording-started', ({ payload }) => callback(payload?.recording_id));
   }
 
   /**

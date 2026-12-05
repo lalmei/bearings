@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useReducer, startTransition, useEffect, useState, memo } from "react";
+import { useCallback, useRef, useReducer, startTransition, useEffect, useState, memo, type RefCallback } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
 import { useTranscriptStreaming } from "@/hooks/useTranscriptStreaming";
@@ -15,6 +15,8 @@ export interface VirtualizedTranscriptViewProps {
     /** Transcript segments to display */
     segments: TranscriptSegmentData[];
     highlight?: CallHighlight | null;
+    onOpenHighlight?: () => void;
+    inlineReplyRef?: RefCallback<HTMLDivElement>;
     /** Whether recording is in progress */
     isRecording?: boolean;
     /** Whether recording is paused */
@@ -75,6 +77,8 @@ const TranscriptSegment = memo(function TranscriptSegment({
     showConfidence,
     speakerLabel,
     highlight,
+    onOpenHighlight,
+    inlineReplyRef,
 }: {
     id: string;
     timestamp: number;
@@ -84,6 +88,8 @@ const TranscriptSegment = memo(function TranscriptSegment({
     showConfidence: boolean;
     speakerLabel?: string;
     highlight?: CallHighlight | null;
+    onOpenHighlight?: () => void;
+    inlineReplyRef?: RefCallback<HTMLDivElement>;
 }) {
     const displayText = cleanStopWords(text) || (text.trim() === '' ? '[Silence]' : text);
 
@@ -107,7 +113,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
                     {highlight ? (
                         <p className="text-base leading-relaxed text-gray-800">
                             {text.slice(0, highlight.start)}
-                            <a href="#live-call-helper" className="rounded bg-violet-200 text-indigo-950 underline decoration-indigo-500 underline-offset-2">
+                            <a href="#live-call-reply" onClick={onOpenHighlight} className="rounded bg-violet-200 text-indigo-950 underline decoration-indigo-500 underline-offset-2">
                                 {text.slice(highlight.start, highlight.end)}
                             </a>
                             {text.slice(highlight.end)}
@@ -121,6 +127,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
                     )}
                 </div>
             </div>
+            {highlight && inlineReplyRef && <div className="mt-2 empty:hidden" ref={inlineReplyRef} />}
         </div>
     );
 });
@@ -128,6 +135,8 @@ const TranscriptSegment = memo(function TranscriptSegment({
 export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps> = ({
     segments,
     highlight,
+    onOpenHighlight,
+    inlineReplyRef,
     isRecording = false,
     isPaused = false,
     isProcessing = false,
@@ -310,6 +319,8 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         timestamp={segment.timestamp}
                                         text={highlight?.turnId === segment.id ? segment.text : getDisplayText(segment)}
                                         highlight={highlight?.turnId === segment.id ? highlight : null}
+                                        onOpenHighlight={onOpenHighlight}
+                                        inlineReplyRef={inlineReplyRef}
                                         speakerLabel={segment.speakerLabel}
                                         confidence={segment.confidence}
                                         isStreaming={isStreaming}
@@ -368,6 +379,8 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         timestamp={segment.timestamp}
                                         text={highlight?.turnId === segment.id ? segment.text : getDisplayText(segment)}
                                         highlight={highlight?.turnId === segment.id ? highlight : null}
+                                        onOpenHighlight={onOpenHighlight}
+                                        inlineReplyRef={inlineReplyRef}
                                         speakerLabel={segment.speakerLabel}
                                         confidence={segment.confidence}
                                         isStreaming={isStreaming}

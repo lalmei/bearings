@@ -161,6 +161,8 @@ fn emit_worker_log_snapshot(stats: WorkerLogStats, final_summary: bool) {
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct TranscriptUpdate {
+    #[serde(default)]
+    pub recording_id: Option<uuid::Uuid>,
     pub text: String,
     pub timestamp: String, // Wall-clock time for reference (e.g., "14:30:05")
     pub source: String,
@@ -180,6 +182,7 @@ pub struct TranscriptUpdate {
 /// Optimized parallel transcription task ensuring ZERO chunk loss
 pub fn start_transcription_task<R: Runtime>(
     app: AppHandle<R>,
+    recording_id: uuid::Uuid,
     transcription_receiver: tokio::sync::mpsc::UnboundedReceiver<AudioChunk>,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
@@ -270,6 +273,7 @@ pub fn start_transcription_task<R: Runtime>(
                                     let sequence_id =
                                         SEQUENCE_COUNTER.fetch_add(1, Ordering::SeqCst);
                                     let update = TranscriptUpdate {
+                                        recording_id: Some(recording_id),
                                         text: transcript,
                                         timestamp: format_current_timestamp(),
                                         source: "Audio".to_string(),

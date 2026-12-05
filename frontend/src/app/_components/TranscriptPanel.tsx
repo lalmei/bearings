@@ -11,8 +11,8 @@ import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { usePermissionCheck } from '@/hooks/usePermissionCheck';
 import { ModalType } from '@/hooks/useModalState';
 import { useIsLinux } from '@/hooks/usePlatform';
-import { useMemo, useState } from 'react';
-import type { CallHighlight } from '@/lib/call-helper';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { mergeCallTurns, type CallHighlight } from '@/lib/call-helper';
 import { CallHelper } from './CallHelper';
 
 /**
@@ -37,22 +37,35 @@ export function TranscriptPanel({
   // Contexts
   const { transcripts, transcriptContainerRef, copyTranscript } = useTranscripts();
   const { transcriptModelConfig } = useConfig();
-  const { isRecording, isPaused } = useRecordingState();
+  const { isRecording, isPaused, recordingId } = useRecordingState();
   const { checkPermissions, isChecking, hasSystemAudio, hasMicrophone } = usePermissionCheck();
   const isLinux = useIsLinux();
   const [highlight, setHighlight] = useState<CallHighlight | null>(null);
+  const [callView, setCallView] = useState<'reply' | 'notes' | 'recap'>('reply');
+  const [inlineReplyAnchor, setInlineReplyAnchor] = useState<HTMLDivElement | null>(null);
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const layout = window.matchMedia('(max-width: 1023px)');
+    const update = () => setNarrow(layout.matches);
+    update();
+    layout.addEventListener('change', update);
+    return () => layout.removeEventListener('change', update);
+  }, []);
+  const openReply = useCallback(() => setCallView('reply'), []);
 
   // Convert transcripts to segments for virtualized view
-  const segments = useMemo(() =>
-    transcripts.map(t => ({
-      id: t.id,
-      timestamp: t.audio_start_time ?? 0,
-      endTime: t.audio_end_time,
-      text: t.text,
-      confidence: t.confidence,
-    })),
-    [transcripts]
-  );
+  const segments = useMemo(() => {
+    const visible = isRecording && recordingId
+      ? mergeCallTurns(transcripts.filter(turn => turn.recording_id === recordingId))
+      : transcripts;
+    return visible.map(turn => ({
+      id: turn.id,
+      timestamp: turn.audio_start_time ?? 0,
+      endTime: turn.audio_end_time,
+      text: turn.text,
+      confidence: turn.confidence,
+    }));
+  }, [transcripts, isRecording, recordingId]);
 
   return (
     <div ref={transcriptContainerRef} className="w-full border-r border-gray-200 bg-white flex flex-col overflow-y-auto">
@@ -118,13 +131,15 @@ export function TranscriptPanel({
               isProcessing={isProcessingStop}
               isStopping={isStopping}
               highlight={highlight}
+              onOpenHighlight={openReply}
+              inlineReplyRef={narrow ? setInlineReplyAnchor : undefined}
               enableStreaming={isRecording}
               showConfidence={true}
             />
           </div>
         </div>
         <div className="order-1 min-w-0 border-b bg-violet-50/30 lg:sticky lg:top-24 lg:order-2 lg:border-b-0 lg:border-l">
-          <CallHelper onHighlight={setHighlight} />
+          <CallHelper onHighlight={setHighlight} view={callView} setView={setCallView} inlineReplyAnchor={narrow ? inlineReplyAnchor : null} />
         </div>
       </div>
     </div>

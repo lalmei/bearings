@@ -13,19 +13,24 @@ pub async fn label_meeting_speakers<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     state: tauri::State<'_, crate::state::AppState>,
     meeting_id: String,
+    automatic: Option<bool>,
 ) -> Result<usize, String> {
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
         use std::path::PathBuf;
-        use tauri::Manager;
+        use tauri::{Emitter, Manager};
         use tokio::sync::Mutex;
         if app.config().identifier != "com.terreaux.bearings" {
             return Err("Speaker labeling is available in the Bearings build.".into());
         }
         static JOB: Mutex<()> = Mutex::const_new(());
-        let _guard = JOB
-            .try_lock()
-            .map_err(|_| "Speaker labeling is already running.")?;
+        let automatic = automatic.unwrap_or(false);
+        let _guard = if automatic {
+            JOB.lock().await
+        } else {
+            JOB.try_lock()
+                .map_err(|_| "Speaker labeling is already running.")?
+        };
         let pool = state.db_manager.pool();
         let folder = sqlx::query_scalar::<_, Option<String>>(
             "SELECT folder_path FROM meetings WHERE id = ?",
@@ -68,11 +73,18 @@ pub async fn label_meeting_speakers<R: tauri::Runtime>(
             tauri::async_runtime::spawn_blocking(move || infer(&audio, &executable, &models))
                 .await
                 .map_err(|_| "Speaker labeling did not finish.")??;
-        persist_labels(pool, &meeting_id, rows, &turns).await
+        let count = persist_labels(pool, &meeting_id, rows, &turns).await?;
+        if automatic {
+            let _ = app.emit(
+                "speaker-labeling-complete",
+                serde_json::json!({ "meeting_id": meeting_id }),
+            );
+        }
+        Ok(count)
     }
     #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
     {
-        let _ = (app, state, meeting_id);
+        let _ = (app, state, meeting_id, automatic);
         Err("Local Nemotron labeling currently requires an Apple silicon Mac.".into())
     }
 }
