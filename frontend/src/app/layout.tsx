@@ -9,6 +9,7 @@ import MainContent from '@/components/MainContent'
 import { Toaster, toast } from 'sonner'
 import "sonner/dist/styles.css"
 import { useState, useEffect, useCallback } from 'react'
+import { usePathname } from 'next/navigation'
 import { listen, UnlistenFn } from '@tauri-apps/api/event'
 import { invoke } from '@tauri-apps/api/core'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -61,9 +62,22 @@ function ConditionalImportDialog({
   );
 }
 
-// export { metadata } from './metadata'
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  if (pathname === '/call-compact' || pathname === '/call-compact.html') {
+    return (
+      <html lang="en">
+        <head><title>Bearings · Call helper</title></head>
+        <body className={`${sourceSans3.variable} font-sans antialiased`}>
+          <RecordingStateProvider>{children}</RecordingStateProvider>
+        </body>
+      </html>
+    );
+  }
+  return <MainLayout>{children}</MainLayout>;
+}
 
-export default function RootLayout({
+function MainLayout({
   children,
 }: {
   children: React.ReactNode

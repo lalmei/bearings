@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { recordingService } from '@/services/recordingService';
+import { recordingService, type RecordingInputLevels } from '@/services/recordingService';
 import { toast } from 'sonner';
 import { listen } from '@tauri-apps/api/event';
 import { resolveDeviceLabel } from '@/lib/audioDevices';
@@ -28,6 +28,7 @@ export enum RecordingStatus {
 }
 
 interface RecordingState {
+  audioInputs?: RecordingInputLevels;
   isRecording: boolean;           // Is a recording session active
   isPaused: boolean;              // Is the recording paused
   isActive: boolean;              // Is actively recording (recording && !paused)
@@ -94,6 +95,7 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
 
       setState(prev => ({
         ...prev,
+        audioInputs: backendState.audio_inputs,
         isRecording: backendState.is_recording,
         isPaused: backendState.is_paused,
         isActive: backendState.is_active,
@@ -145,12 +147,13 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
           console.log('[RecordingStateContext] Recording started event');
           setState(prev => ({
             ...prev,
+            audioInputs: undefined,
             isRecording: true,
             isPaused: false,
             isActive: true,
             status: RecordingStatus.RECORDING,  // NEW: Set status to RECORDING
           }));
-          startPolling();
+          void syncWithBackend();
         });
         unsubscribers.push(unlistenStarted);
 
@@ -190,6 +193,7 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
               ...prev,
               status: newStatus,
               statusMessage: newStatus === RecordingStatus.STOPPING ? 'Stopping recording...' : prev.statusMessage,
+              audioInputs: undefined,
               isRecording: false,
               isPaused: false,
               isActive: false,
@@ -265,6 +269,15 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
   // Ref tracks latest isRecording for the mount-once listener below — the
   // effect has [] deps so it can't read state directly (it would capture the
   // initial value). Kept current by this small sync effect.
+  useEffect(() => {
+    if (state.isRecording) {
+      startPolling();
+      return stopPolling;
+    }
+  // Polling follows the native recording lifecycle, including webview reloads.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.isRecording]);
+
   const isRecordingRef = useRef(false);
   useEffect(() => {
     isRecordingRef.current = state.isRecording;

@@ -1,279 +1,334 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import Image from 'next/image';
 import { invoke } from '@tauri-apps/api/core';
+import { Minimize2, Pin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { LiveCallNotes } from '@/components/LiveCallNotes';
+import { LiveCallReply } from '@/components/LiveCallReply';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { useTranscripts } from '@/contexts/TranscriptContext';
-import { callTerms, clip, decodeCallResult, FINAL_MODELS, indexCallSources, lookupCallContext, setCallHelperFinalPass, shouldReviewCallTurn, type CallResult, type CallSource } from '@/lib/call-helper';
+import { callTurnKey, decodeCallResult, FINAL_MODELS, indexCallSources, prepareCallTurn, setCallHelperFinalPass, type CallHighlight, type CallSource } from '@/lib/call-helper';
+import { captureCallNotes, COMPACT_CALL_CHANNEL, saveLiveCallNotes, type CallNote, type CallReply, type CompactCallAction, type CompactCallSnapshot } from '@/lib/live-call';
 import type { RawModelInfo } from '@/hooks/useTranscriptionModels';
-import type { Transcript } from '@/types';
 
 const MAX_FILES = 8;
 const MAX_BYTES = 1024 * 1024;
 const MAX_TOTAL_BYTES = 4 * MAX_BYTES;
-type Review = { heard: string; query: string; matchCount: number; result?: CallResult; error?: boolean };
 
-export function CallHelper() {
-  const { transcripts } = useTranscripts();
+type Request = NonNullable<ReturnType<typeof prepareCallTurn>> & { key: string; at?: number };
+
+export function CallHelper({ onHighlight }: { onHighlight: (highlight: CallHighlight | null) => void }) {
+  const { transcripts, currentMeetingId } = useTranscripts();
   const { isRecording, isPaused, isStopping } = useRecordingState();
   const { transcriptModelConfig } = useConfig();
+  const recording = isRecording && !isStopping;
   const localCaptions = ['localWhisper', 'parakeet'].includes(transcriptModelConfig.provider);
-  const active = isRecording && !isPaused && !isStopping && localCaptions;
-  const [model, setModel] = useState<string>();
-  const [enabling, setEnabling] = useState(false);
-  const [notes, setNotes] = useState('');
   const [files, setFiles] = useState<CallSource[]>([]);
   const [fileError, setFileError] = useState('');
-  const [focus, setFocus] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [model, setModel] = useState<string | null>();
+  const [modelRetry, setModelRetry] = useState(0);
   const [finalModel, setFinalModel] = useState<string>();
   const [finalEnabled, setFinalEnabled] = useState(false);
-  const [tip, setTip] = useState<CallResult>();
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [hasCaption, setHasCaption] = useState(false);
-  const index = useMemo(() => indexCallSources([...files, ...(notes.trim() ? [{ name: 'Pasted notes', text: notes }] : [])]), [files, notes]);
-  const seen = useRef(new Set<string>());
-  const delivered = useRef(new Map<string, number>());
-  const pending = useRef<Transcript[]>([]);
-  const manual = useRef(false);
-  const requestBusy = useRef(false);
-  const lastRun = useRef(0);
-  const available = useRef(false);
-  const pausedPreviously = useRef(false);
-  const session = useRef(0);
-  const recent = useRef(transcripts);
-  const wasRecording = useRef(false);
-  useEffect(() => {
-    recent.current = transcripts;
-    setHasCaption(transcripts.some(segment => !segment.is_partial && Boolean(segment.text.trim())));
-  }, [transcripts]);
+  const [paused, setPaused] = useState(false);
+  const [active, setActive] = useState<CallReply | null>(null);
+  const [pinned, setPinned] = useState<CallReply | null>(null);
+  const [queue, setQueue] = useState<CallReply[]>([]);
+  const [checking, setChecking] = useState<Request | null>(null);
+  const [saved, setSaved] = useState<CallNote[]>([]);
+  const [view, setView] = useState<'reply' | 'notes' | 'recap'>('reply');
+  const index = useMemo(() => indexCallSources(files), [files]);
+  const seen = useRef(new Map<string, string>());
+  const pending = useRef<Request[]>([]);
+  const inFlight = useRef<Request | null>(null);
+  const epoch = useRef(0);
+  const previousRecording = useRef(false);
+  const scopedMeeting = useRef<string | null>(null);
+  const channel = useRef<BroadcastChannel | null>(null);
+  const runtime = useRef({ recording, paused, isPaused, currentMeetingId });
+  runtime.current = { recording, paused, isPaused, currentMeetingId };
+  const snapshot = useRef<CompactCallSnapshot>({ meeting: null, active: null, pinned: null, queued: 0, paused: false, notes: [] });
 
   useEffect(() => {
-    available.current = active && Boolean(model);
-    if (isPaused && !pausedPreviously.current) session.current++;
-    pausedPreviously.current = isPaused;
-  }, [active, model, isPaused]);
+    if (!recording) {
+      if (!previousRecording.current) return;
+      previousRecording.current = false;
+      setFiles([]);
+      scopedMeeting.current = null;
+    } else {
+      if (previousRecording.current && scopedMeeting.current === currentMeetingId) return;
+      if (previousRecording.current && scopedMeeting.current && currentMeetingId) setFiles([]);
+      previousRecording.current = true;
+      scopedMeeting.current = currentMeetingId;
+    }
+    epoch.current++;
+    pending.current = [];
+    seen.current.clear();
+    setChecking(null);
+    setActive(null);
+    setPinned(null);
+    setQueue([]);
+    setPaused(false);
+    setSaved([]);
+    setView('reply');
+  }, [recording, currentMeetingId]);
 
   useEffect(() => {
-    if (isRecording) {
-      wasRecording.current = true;
+    if (!recording || !localCaptions) {
+      setModel(undefined);
       return;
     }
-    if (wasRecording.current) {
-      setNotes('');
-      setFiles([]);
-      setFocus('');
-    }
-    wasRecording.current = false;
-    session.current++;
-    pending.current = [];
-    manual.current = false;
-    seen.current.clear();
-    delivered.current.clear();
-    lastRun.current = 0;
+    let cancelled = false;
     setModel(undefined);
-    setFinalModel(undefined);
+    invoke<string | null>('builtin_ai_get_available_summary_model').then(async available => {
+      if (available) await invoke('call_helper_prepare', { model: available });
+      if (!cancelled) setModel(available);
+    }).catch(() => { if (!cancelled) setModel(null); });
+    invoke<RawModelInfo[]>('whisper_get_available_models').then(models => {
+      if (!cancelled) setFinalModel(FINAL_MODELS.find(name => models.some(item => item.name === name && item.status === 'Available')));
+    }).catch(() => { if (!cancelled) setFinalModel(undefined); });
     setFinalEnabled(false);
-    setTip(undefined);
-    setError('');
-  }, [isRecording]);
+    return () => { cancelled = true; };
+  }, [recording, localCaptions, modelRetry]);
+
+  useEffect(() => {
+    if (!recording || !currentMeetingId || !localCaptions) return;
+    const finals = new Map(transcripts.filter(turn => !turn.is_partial && turn.text.trim()).map(turn => [callTurnKey(turn), turn]));
+    const stable = Array.from(finals.values());
+    for (const [position, turn] of stable.entries()) {
+      const key = callTurnKey(turn);
+      const previous = seen.current.get(key);
+      const meaning = turn.text.trim();
+      if (previous === meaning) continue;
+      seen.current.set(key, meaning);
+      if (previous !== undefined) {
+        pending.current = pending.current.filter(request => request.key !== key);
+        setQueue(items => items.filter(item => item.key !== key));
+        setPinned(item => item?.key === key ? null : item);
+        setActive(item => item?.key === key ? null : item);
+        setChecking(item => item?.key === key ? null : item);
+      }
+      if (paused || isPaused) continue;
+      const prepared = prepareCallTurn(index, turn, stable.slice(Math.max(0, position - 4), position));
+      if (prepared) pending.current.push({ ...prepared, key, at: turn.audio_start_time });
+    }
+  }, [transcripts, currentMeetingId, recording, localCaptions, paused, isPaused, index]);
+
+  useEffect(() => {
+    if (!recording || !currentMeetingId || paused || isPaused) return;
+    const timer = window.setInterval(async () => {
+      if (inFlight.current) return;
+      const request = pending.current[0];
+      if (!request || (request.sources.length && model === undefined)) return;
+      pending.current.shift();
+      const reply = { key: request.key, highlight: request.highlight, heard: request.heard, at: request.at };
+      function publish(result: CallReply) {
+        if (snapshot.current.active) setQueue(items => [...items, result]);
+        else setActive(result);
+      }
+      if (!request.sources.length) {
+        publish({ ...reply, status: files.length ? 'incomplete' : 'missing' });
+        return;
+      }
+      if (!model) {
+        publish({ ...reply, status: 'unavailable' });
+        return;
+      }
+      const generation = epoch.current;
+      const meaning = seen.current.get(request.key);
+      const isCurrent = () => {
+        const current = runtime.current;
+        return generation === epoch.current && current.recording && !current.paused && !current.isPaused
+          && current.currentMeetingId === currentMeetingId && meaning === seen.current.get(request.key);
+      };
+      inFlight.current = request;
+      setChecking(request);
+      try {
+        const raw = await invoke<string>('call_helper_suggest', {
+          model, utterance: request.heard, context: request.context, sources: request.sources, manual: false,
+        });
+        if (!isCurrent()) return;
+        const result = decodeCallResult(raw, request.sources);
+        if (!result) {
+          if (!/"kind"\s*:\s*"quiet"/.test(raw)) publish({ ...reply, status: 'unavailable' });
+          return;
+        }
+        publish({ ...reply, status: result.kind === 'brief' ? 'answer' : 'incomplete', result });
+      } catch {
+        if (isCurrent()) publish({ ...reply, status: 'unavailable' });
+      } finally {
+        inFlight.current = null;
+        setChecking(item => item === request ? null : item);
+      }
+    }, 200);
+    return () => window.clearInterval(timer);
+  }, [recording, currentMeetingId, paused, isPaused, model, files.length]);
+
+  useEffect(() => {
+    if (!isPaused) return;
+    epoch.current++;
+    pending.current = [];
+    setChecking(null);
+  }, [isPaused]);
+
+  const notes = useMemo(() => {
+    const finals = new Map(transcripts.filter(turn => !turn.is_partial).map(turn => [callTurnKey(turn), turn]));
+    return [...Array.from(finals, ([key, turn]) => captureCallNotes(turn, key)).flat(), ...saved];
+  }, [transcripts, saved]);
+
+  useEffect(() => {
+    if (!recording || !currentMeetingId || !notes.length) return;
+    saveLiveCallNotes(currentMeetingId, notes);
+  }, [recording, currentMeetingId, notes]);
+
+  const presentation: CallReply | null = active ?? (checking ? {
+    status: 'checking', key: checking.key, highlight: checking.highlight, heard: checking.heard, at: checking.at,
+  } : null);
+  useEffect(() => { onHighlight(presentation?.highlight ?? null); }, [active, checking, onHighlight]);
+
+  const act = useCallback((action: CompactCallAction) => {
+    switch (action) {
+      case 'sync':
+        channel.current?.postMessage({ snapshot: snapshot.current });
+        break;
+      case 'pause':
+        epoch.current++;
+        pending.current = [];
+        setChecking(null);
+        setPaused(value => !value);
+        break;
+      case 'next':
+        if (queue.length) {
+          setActive(queue[0]);
+          setQueue(items => items.slice(1));
+        }
+        break;
+      case 'pin':
+        if (active?.result) setPinned(item => item?.key === active.key ? null : active);
+        break;
+      case 'pinned':
+        if (pinned) {
+          if (active && active.key !== pinned.key) setQueue(items => [active, ...items.filter(item => item.key !== active.key)]);
+          setActive(pinned);
+        }
+        break;
+      case 'save': {
+        const result = active?.result;
+        if (active && result) setSaved(items => items.some(item => item.key === active.key) ? items : [
+          ...items, { key: active.key, kind: 'Saved suggestion', text: result.advice, at: active.at, reply: active },
+        ]);
+        break;
+      }
+    }
+  }, [active, pinned, queue]);
+  const actionRef = useRef(act);
+  actionRef.current = act;
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const connection = new BroadcastChannel(COMPACT_CALL_CHANNEL);
+    channel.current = connection;
+    connection.onmessage = ({ data }) => {
+      if (data?.action === 'sync' || (data?.meeting && data.meeting === snapshot.current.meeting)) actionRef.current(data.action);
+    };
+    return () => {
+      connection.postMessage({ snapshot: { meeting: null, active: null, pinned: null, queued: 0, paused: false, notes: [] } });
+      channel.current = null;
+      connection.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    snapshot.current = {
+      meeting: recording ? currentMeetingId : null,
+      active: recording ? presentation : null,
+      pinned: recording ? pinned : null,
+      queued: recording ? queue.length : 0,
+      paused: recording && paused,
+      notes: recording ? notes.slice(-30) : [],
+    };
+    channel.current?.postMessage({ snapshot: snapshot.current });
+  }, [recording, currentMeetingId, active, checking, pinned, queue.length, paused, notes]);
 
   const loadFiles = async (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
-    if (chosen.length === 0) return;
-    const epoch = session.current;
+    if (!chosen.length) return;
+    const meeting = currentMeetingId;
     setFileError('');
-    if (chosen.length > MAX_FILES || chosen.reduce((bytes, f) => bytes + f.size, 0) > MAX_TOTAL_BYTES || chosen.some(f => f.size > MAX_BYTES || !/\.(txt|md|csv|tsv|tex)$/i.test(f.name))) {
-      setFileError('Choose up to eight .txt, .md, .tex, .csv, or .tsv files, up to 1 MB each and 4 MB total.');
+    if (chosen.length > MAX_FILES || chosen.reduce((bytes, file) => bytes + file.size, 0) > MAX_TOTAL_BYTES
+      || chosen.some(file => file.size > MAX_BYTES || !/\.(txt|md|csv|tsv|tex)$/i.test(file.name))) {
+      setFileError('Choose up to eight text, Markdown, LaTeX, CSV, or TSV files, up to 1 MB each.');
       return;
     }
     try {
       const selected = await Promise.all(chosen.map(async file => ({ name: file.name, text: await file.text() })));
-      if (epoch === session.current) {
+      if (runtime.current.currentMeetingId === meeting) {
+        epoch.current++;
+        pending.current = [];
+        setChecking(null);
         setFiles(selected);
-        setFocus('');
       }
     } catch {
-      if (epoch === session.current) setFileError('Could not read one of the selected files.');
+      setFileError('Could not read one of the selected files.');
     }
   };
 
-  const enable = async () => {
-    setEnabling(true);
-    setError('');
-    setReviews([]);
-    const epoch = ++session.current;
-    const previous = new Set(recent.current.filter(t => !t.is_partial).map(t => t.id));
-    try {
-      const [availableModel, whisper] = await Promise.all([
-        invoke<string | null>('builtin_ai_get_available_summary_model'),
-        invoke<RawModelInfo[]>('whisper_get_available_models').catch(() => []),
-      ]);
-      if (epoch !== session.current) return;
-      if (!availableModel) {
-        setError('Download a Built-in AI model in Settings before enabling Call Helper.');
-        return;
-      }
-      const final = FINAL_MODELS.find(name => whisper.some(m => m.name === name && m.status === 'Available'));
-      setFinalModel(final);
-      setFinalEnabled(Boolean(final && setCallHelperFinalPass(final)));
-      await invoke('call_helper_prepare', { model: availableModel });
-      if (epoch !== session.current) return;
-      seen.current = previous;
-      setModel(availableModel);
-    } catch {
-      if (epoch === session.current) setError('Could not start the local suggestion model.');
-    } finally {
-      setEnabling(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!active || !model) {
-      pending.current = [];
-      manual.current = false;
-      if (isPaused) for (const segment of transcripts.slice(-32)) if (!segment.is_partial) seen.current.add(segment.id);
-      return;
-    }
-    for (const segment of transcripts.slice(-32)) {
-      if (segment.is_partial || seen.current.has(segment.id) || !segment.text.trim()) continue;
-      seen.current.add(segment.id);
-      pending.current = [...pending.current.slice(-4), segment];
-    }
-  }, [active, isPaused, model, transcripts]);
-
-  useEffect(() => {
-    if (!active || !model) return;
-    const timer = setInterval(async () => {
-      const forced = manual.current;
-      if (requestBusy.current || (!forced && Date.now() - lastRun.current < 9_000)) return;
-      const batch = forced ? recent.current.filter(t => !t.is_partial).slice(-3) : pending.current;
-      if (!batch.length) return;
-      manual.current = false;
-      pending.current = [];
-      const heard = clip(batch.map(segment => segment.text).join('\n').trim(), 580);
-      const latestIds = new Set(batch.map(segment => segment.id));
-      const first = recent.current.findIndex(segment => latestIds.has(segment.id));
-      const context = first < 1 ? '' : clip(recent.current.slice(Math.max(0, first - 8), first)
-        .filter(segment => !segment.is_partial).slice(-4).map(segment => segment.text).join('\n'), 960);
-      const { query, sources } = lookupCallContext(index, heard, context, focus || undefined);
-      if (!forced && !shouldReviewCallTurn(heard, sources.length > 0)) return;
-      const epoch = session.current;
-      requestBusy.current = true;
-      lastRun.current = Date.now();
-      setBusy(true);
-      setError('');
-      const base = { heard, query, matchCount: sources.length };
-      try {
-        const raw = await invoke<string>('call_helper_suggest', { model, utterance: heard, context, sources, manual: forced });
-        if (epoch !== session.current || !available.current) return;
-        const result = decodeCallResult(raw, sources);
-        const key = result && [callTerms(result.topic).sort().join(' '), ...result.sources.map(source => source.name + ':' + source.line)].join('|');
-        const useful = result && (forced || !key || Date.now() - (delivered.current.get(key) ?? 0) > 90_000) ? result : undefined;
-        setReviews(items => [{ ...base, result: useful }, ...items].slice(0, 12));
-        if (useful) {
-          if (key) delivered.current.set(key, Date.now());
-          setTip(useful);
-        }
-      } catch {
-        if (epoch === session.current && available.current) {
-          setReviews(items => [{ ...base, error: true }, ...items].slice(0, 12));
-          setError('Local briefing unavailable. Check the Built-in AI model in Settings.');
-        }
-      } finally {
-        requestBusy.current = false;
-        setBusy(false);
-      }
-    }, 500);
-    return () => clearInterval(timer);
-  }, [active, model, index, focus]);
-
+  const openPoint = [...notes].reverse().find(note => note.kind === 'Open question');
   return (
-    <details className="mx-auto mt-3 w-[min(90%,42rem)] rounded-lg border border-gray-200 text-left text-sm">
-      <summary className="cursor-pointer px-3 py-2 font-medium">
-        Call Helper {model && (isPaused ? '· Paused' : '· On')}
-      </summary>
-      <div className="max-h-[42vh] space-y-2 overflow-y-auto border-t px-3 py-3">
-        <p className="text-gray-600">Private, local briefings when the conversation changes. Only enable when everyone agrees to the recording and assistance.</p>
-        <details className="rounded border p-2" open={!model && !isRecording ? true : undefined}>
-          <summary className="cursor-pointer font-medium">Reference material{files.length ? ` · ${files.length} files` : ''}</summary>
-          <label className="mt-2 block">
-            <span className="text-xs">Paste notes</span>
-            <textarea className="mt-1 block w-full rounded border p-2 text-sm" rows={2} maxLength={16000}
-              placeholder="An agenda, product details, project notes, or policy excerpts."
-              value={notes} onChange={event => setNotes(event.target.value)} />
-          </label>
-          <label className="mt-2 block text-xs">Choose local text, Markdown, LaTeX, CSV, or TSV files
-            <input type="file" multiple accept=".txt,.md,.tex,.csv,.tsv" onChange={loadFiles} className="mt-1 block w-full" />
-          </label>
-          {files.length > 0 && <p className="mt-1 break-words text-xs">{files.map(f => f.name).join(', ')}{' '}
-            <button className="underline" type="button" onClick={() => { setFiles([]); setFocus(''); }}>Remove files</button></p>}
-          {files.length > 0 && <label className="mt-2 block text-xs">Focus on
-            <select className="ml-2 max-w-[70%] rounded border p-1" value={focus} onChange={event => setFocus(clip(event.target.value, 160))}>
-              <option value="">All call references</option>
-              {[...new Set(files.map(file => file.name))].map(name => <option value={clip(name, 160)} key={name}>{name}</option>)}
-            </select>
-          </label>}
-          {fileError && <p role="status" className="text-amber-800">{fileError}</p>}
-        </details>
-        <div className="flex flex-wrap items-center gap-2">
-          {model ? <>
-            <Button size="sm" disabled={!active || busy || !hasCaption} onClick={() => { manual.current = true; }}>Brief me now</Button>
-            <Button variant="outline" size="sm" onClick={() => {
-              session.current++;
-              pending.current = [];
-              setCallHelperFinalPass();
-              setModel(undefined);
-              setFinalEnabled(false);
-              setTip(undefined);
-              setError('');
-            }}>Turn off</Button>
-          </> : <Button size="sm" disabled={!active || enabling} onClick={enable}>{enabling ? 'Starting local model…' : 'Enable for this call'}</Button>}
-          {finalModel && <label className="flex items-center gap-2">
-            <input type="checkbox" checked={finalEnabled} disabled={!isRecording || isStopping}
-              onChange={event => {
-                const checked = event.target.checked;
-                if (setCallHelperFinalPass(checked ? finalModel : undefined)) setFinalEnabled(checked);
-                else setError('Wait for recording to start, then try again.');
-              }} />
+    <section id="live-call-helper" aria-label="Call helper" className="w-full space-y-3 p-4 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-2 font-semibold"><Image src="/logo.svg" alt="" width={20} height={20} />Call helper</h2>
+        {recording && <div className="flex gap-1">
+          <Button variant="outline" size="sm" onClick={() => act('pause')} aria-pressed={paused}>{paused ? 'Resume suggestions' : 'Pause suggestions'}</Button>
+          <Button variant="ghost" size="sm" onClick={() => invoke('call_helper_window', { compact: true }).catch(() => setFileError('Could not open the compact helper.'))}><Minimize2 size={14} />Compact</Button>
+        </div>}
+      </div>
+      <details className="rounded-md border p-2">
+        <summary className="cursor-pointer font-medium">Linked materials{files.length ? ' · ' + files.length : ''}</summary>
+        <label className="mt-2 block text-xs">Link material for this call
+          <input className="mt-1 block max-w-full" type="file" multiple accept=".txt,.md,.tex,.csv,.tsv" onChange={loadFiles} />
+        </label>
+        {files.length > 0 && <p className="mt-2 break-words text-xs">{files.map(file => file.name).join(', ')}{' '}
+          <button className="underline" type="button" onClick={() => { epoch.current++; pending.current = []; setChecking(null); setFiles([]); }}>Remove links</button>
+        </p>}
+      </details>
+      {fileError && <p role="status" className="text-sm text-red-800">{fileError}</p>}
+      {recording && (
+        <>
+          <div className="flex flex-wrap gap-1 border-b pb-1">
+            <Button variant="ghost" size="sm" aria-pressed={view === 'reply'} onClick={() => setView('reply')}>Reply</Button>
+            <Button variant="ghost" size="sm" aria-pressed={view === 'notes'} onClick={() => setView('notes')}>Notes</Button>
+            <Button variant="ghost" size="sm" aria-pressed={view === 'recap'} onClick={() => setView('recap')}>Catch me up</Button>
+          </div>
+          <div hidden={view !== 'reply'} className="space-y-2">
+            {presentation ? <LiveCallReply reply={presentation} /> : (
+              <p role="status" className="text-gray-600">{!localCaptions ? 'Choose local Whisper or Parakeet for live suggestions.' : paused ? 'Suggestions paused. Notes continue.' : model === null ? 'The Built-in AI model is unavailable.' : transcripts.length ? 'Listening' : 'No suggestions yet'}</p>
+            )}
+            {model === null && <Button variant="ghost" size="sm" onClick={() => setModelRetry(value => value + 1)}>Check model again</Button>}
+            <div className="flex flex-wrap gap-1">
+              {active?.result && <>
+                <Button variant="outline" size="sm" onClick={() => act('pin')} aria-pressed={pinned?.key === active.key}><Pin size={14} />{pinned?.key === active.key ? 'Pinned' : 'Pin'}</Button>
+                <Button variant="outline" size="sm" onClick={() => act('save')}>{saved.some(note => note.key === active.key) ? 'Saved to notes' : 'Save to notes'}</Button>
+              </>}
+              {queue.length > 0 && <Button variant="outline" size="sm" onClick={() => act('next')}>Next answer ({queue.length})</Button>}
+              {pinned && pinned.key !== active?.key && <Button variant="outline" size="sm" onClick={() => act('pinned')}>Show pinned reply</Button>}
+            </div>
+            {openPoint && <p><strong>Still to cover</strong><br />{openPoint.text}</p>}
+          </div>
+          {view !== 'reply' && <LiveCallNotes notes={notes} recap={view === 'recap'} />}
+          {finalModel && <label className="flex items-center gap-2 text-xs text-gray-600">
+            <input type="checkbox" checked={finalEnabled} onChange={event => {
+              const checked = event.target.checked;
+              if (setCallHelperFinalPass(checked ? finalModel : undefined)) setFinalEnabled(checked);
+              else setFileError('Wait for recording to start, then try again.');
+            }} />
             Final transcript with Whisper {finalModel}
           </label>}
-        </div>
-        {!localCaptions ? <p>Choose a local Whisper or Parakeet live engine first.</p> :
-          !isRecording ? <p>Start a recording, then enable Call Helper.</p> :
-          model && !finalModel ? <p>Install a Whisper Large model to enable the final pass.</p> : null}
-        {error && <p role="status" className="text-amber-800">{error}</p>}
-        {model && (busy ? <p role="status" className="flex items-center gap-2">
-          <Image src="/logo.svg" alt="" width={20} height={20} className="mootily-logo-spinner shrink-0" />
-          Checking local references…
-        </p> :
-          !tip && <p role="status">Watching for something useful to add.</p>)}
-        {model && tip && <div className="space-y-1 rounded bg-blue-50 p-3" aria-live="polite">
-          <div className="text-xs font-medium text-blue-900">{tip.kind === 'brief' ? 'Local briefing' : 'Suggested question'} · {tip.topic}</div>
-          <p>{tip.advice}</p>
-          {tip.sources.map(source => <details className="text-xs" key={source.id}>
-            <summary className="cursor-pointer break-words">Source: {source.name} · {source.heading?.startsWith('PDF page ') ? source.heading : `line ${source.line}`}</summary>
-            <p className="mt-1 whitespace-pre-wrap break-words text-gray-700">{source.excerpt}</p>
-          </details>)}
-        </div>}
-        {reviews.length > 0 && <details>
-          <summary className="cursor-pointer text-xs">Local lookup history · {reviews.length} recent checks</summary>
-          <ol className="mt-1 max-h-48 space-y-2 overflow-y-auto text-xs">
-            {reviews.map((entry, i) => <li className="space-y-1 rounded border p-2" key={i}>
-              <p><strong>Heard:</strong> {entry.heard}</p>
-              <p><strong>Looked up:</strong> {entry.query || 'No keywords'} · {entry.matchCount ? `${entry.matchCount} passages` : 'No local match'}</p>
-              <p>{entry.error ? 'Local model failed' : entry.result ? entry.result.advice : 'No new briefing shown'}</p>
-              {entry.result?.sources.map(source => <p key={source.id}>Source: {source.name} · {source.heading?.startsWith('PDF page ') ? source.heading : `line ${source.line}`}</p>)}
-            </li>)}
-          </ol>
-          <Button size="sm" variant="ghost" onClick={() => setReviews([])}>Clear history</Button>
-        </details>}
-      </div>
-    </details>
+        </>
+      )}
+    </section>
   );
 }

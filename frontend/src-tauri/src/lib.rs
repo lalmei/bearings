@@ -857,6 +857,7 @@ pub fn run() {
             summary::summary_engine::commands::builtin_ai_get_available_summary_model,
             summary::call_helper::call_helper_prepare,
             summary::call_helper::call_helper_suggest,
+            summary::call_helper::call_helper_window,
             audio::retranscription::call_helper_finalize,
             summary::summary_engine::commands::builtin_ai_get_recommended_model,
             openrouter::get_openrouter_models,

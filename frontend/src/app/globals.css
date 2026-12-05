@@ -288,8 +288,16 @@
     animation: bearings-rock-and-settle 1.9s ease-in-out;
   }
 
-  .mootily-logo-spinner {
-    animation: mootily-two-beats 2s ease-in-out infinite;
+  .bearings-logo-spinner {
+    animation: bearings-two-beats 2s ease-in-out infinite;
+  }
+
+  .bearings-logo-lookup {
+    animation: bearings-tug-and-release 1.1s ease-in-out, bearings-two-beats 2s ease-in-out 1.1s infinite;
+  }
+
+  .bearings-logo-result {
+    animation: bearings-lift-and-land 1.2s ease-in-out;
   }
 
   @keyframes bearings-rock-and-settle {
@@ -298,9 +306,21 @@
     36% { transform: rotate(16deg); }
   }
 
-  @keyframes mootily-two-beats {
+  @keyframes bearings-two-beats {
     0% { transform: rotate(0); }
     24%, 48% { transform: rotate(.5turn); }
     72%, 100% { transform: rotate(1turn); }
+  }
+
+  @keyframes bearings-tug-and-release {
+    0%, 100% { transform: translateX(0) scaleX(1); }
+    36% { transform: translateX(12%) scaleX(1.12); }
+    71% { transform: translateX(-4%) scaleX(.96); }
+  }
+
+  @keyframes bearings-lift-and-land {
+    0%, 100% { transform: translateY(0) scale(1); }
+    37% { transform: translateY(-17%) scale(1.03); }
+    72% { transform: translateY(5%) scale(1.07, .88); }
   }
 }

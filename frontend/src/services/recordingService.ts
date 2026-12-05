@@ -10,7 +10,18 @@ import { listen, UnlistenFn } from '@tauri-apps/api/event';
 
 export type StopOutcome = 'stopped' | 'already_stopping' | 'not_active';
 
+export interface RecordingInputLevel {
+  status: 'unavailable' | 'quiet' | 'receiving' | 'paused' | 'off';
+  level: number;
+}
+
+export interface RecordingInputLevels {
+  microphone: RecordingInputLevel;
+  system: RecordingInputLevel;
+}
+
 export interface RecordingState {
+  audio_inputs?: RecordingInputLevels;
   is_recording: boolean;
   is_paused: boolean;
   is_active: boolean;

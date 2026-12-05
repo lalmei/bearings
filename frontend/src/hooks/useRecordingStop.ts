@@ -1,3 +1,4 @@
+import { retainLiveCallNotes } from '@/lib/live-call';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { listen } from '@tauri-apps/api/event';
@@ -304,6 +305,7 @@ export function useRecordingStop(
           }
 
           // Mark meeting as saved in IndexedDB (for recovery system)
+          retainLiveCallNotes(sessionStorage.getItem('indexeddb_current_meeting_id'), meetingId);
           await markMeetingAsSaved();
 
           // Clean up session storage

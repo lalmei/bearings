@@ -9,10 +9,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { RecordingStatusBar } from "./RecordingStatusBar";
 import { motion, AnimatePresence } from "framer-motion";
 import { TranscriptSegmentData } from "@/types";
+import type { CallHighlight } from "@/lib/call-helper";
 
 export interface VirtualizedTranscriptViewProps {
     /** Transcript segments to display */
     segments: TranscriptSegmentData[];
+    highlight?: CallHighlight | null;
     /** Whether recording is in progress */
     isRecording?: boolean;
     /** Whether recording is paused */
@@ -72,6 +74,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
     isStreaming,
     showConfidence,
     speakerLabel,
+    highlight,
 }: {
     id: string;
     timestamp: number;
@@ -80,11 +83,12 @@ const TranscriptSegment = memo(function TranscriptSegment({
     isStreaming: boolean;
     showConfidence: boolean;
     speakerLabel?: string;
+    highlight?: CallHighlight | null;
 }) {
     const displayText = cleanStopWords(text) || (text.trim() === '' ? '[Silence]' : text);
 
     return (
-        <div id={`segment-${id}`} className="mb-3">
+        <div id={`segment-${id}`} className={highlight ? "mb-3 rounded-r-md border-l-2 border-indigo-600 bg-violet-50 p-2" : "mb-3"}>
             <div className="flex items-start gap-2">
                 <Tooltip>
                     <TooltipTrigger>
@@ -100,7 +104,15 @@ const TranscriptSegment = memo(function TranscriptSegment({
                 </Tooltip>
                 <div className="flex-1">
                     {speakerLabel && <div className="mb-0.5 text-xs font-medium text-gray-500">{speakerLabel}</div>}
-                    {isStreaming ? (
+                    {highlight ? (
+                        <p className="text-base leading-relaxed text-gray-800">
+                            {text.slice(0, highlight.start)}
+                            <a href="#live-call-helper" className="rounded bg-violet-200 text-indigo-950 underline decoration-indigo-500 underline-offset-2">
+                                {text.slice(highlight.start, highlight.end)}
+                            </a>
+                            {text.slice(highlight.end)}
+                        </p>
+                    ) : isStreaming ? (
                         <div className="bg-gray-100 border border-gray-200 rounded-lg px-3 py-2">
                             <p className="text-base text-gray-800 leading-relaxed">{displayText}</p>
                         </div>
@@ -115,6 +127,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
 
 export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps> = ({
     segments,
+    highlight,
     isRecording = false,
     isPaused = false,
     isProcessing = false,
@@ -260,7 +273,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                         </>
                     ) : (
                         <>
-                            <p className="text-lg font-semibold">Welcome to Mootily!</p>
+                            <p className="text-lg font-semibold">Welcome to Bearings!</p>
                             <p className="text-xs mt-1">Start recording to see live transcription</p>
                         </>
                     )}
@@ -295,7 +308,8 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                     <TranscriptSegment
                                         id={segment.id}
                                         timestamp={segment.timestamp}
-                                        text={getDisplayText(segment)}
+                                        text={highlight?.turnId === segment.id ? segment.text : getDisplayText(segment)}
+                                        highlight={highlight?.turnId === segment.id ? highlight : null}
                                         speakerLabel={segment.speakerLabel}
                                         confidence={segment.confidence}
                                         isStreaming={isStreaming}
@@ -352,7 +366,8 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                     <TranscriptSegment
                                         id={segment.id}
                                         timestamp={segment.timestamp}
-                                        text={getDisplayText(segment)}
+                                        text={highlight?.turnId === segment.id ? segment.text : getDisplayText(segment)}
+                                        highlight={highlight?.turnId === segment.id ? highlight : null}
                                         speakerLabel={segment.speakerLabel}
                                         confidence={segment.confidence}
                                         isStreaming={isStreaming}

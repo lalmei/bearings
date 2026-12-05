@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use anyhow::Result;
 
@@ -97,6 +97,52 @@ pub struct RecordingStats {
     pub last_activity: Option<Instant>,
 }
 
+#[derive(Default)]
+struct InputActivity {
+    last_chunk: Option<Instant>,
+    last_signal: Option<(Instant, f32)>,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct InputLevel {
+    status: &'static str,
+    level: f32,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct RecordingInputLevels {
+    microphone: InputLevel,
+    system: InputLevel,
+}
+
+impl InputActivity {
+    fn observe(&mut self, now: Instant, samples: &[f32]) {
+        self.last_chunk = Some(now);
+        let rms = (samples.iter().map(|sample| sample * sample).sum::<f32>()
+            / samples.len() as f32).sqrt();
+        if rms >= 0.003 {
+            // A log scale keeps ordinary speech visible without clipping the meter.
+            let level = ((20.0 * rms.log10() + 52.0) / 52.0).clamp(0.05, 1.0);
+            self.last_signal = Some((now, level));
+        }
+    }
+
+    fn snapshot(&self, now: Instant, inactive: Option<&'static str>) -> InputLevel {
+        let (status, level) = if let Some(status) = inactive {
+            (status, 0.0)
+        } else if self.last_chunk.map_or(true, |time| now.duration_since(time) > Duration::from_secs(2)) {
+            ("unavailable", 0.0)
+        } else if let Some((_, level)) = self.last_signal
+            .filter(|(time, _)| now.duration_since(*time) <= Duration::from_millis(750))
+        {
+            ("receiving", level)
+        } else {
+            ("quiet", 0.0)
+        };
+        InputLevel { status, level }
+    }
+}
+
 /// Unified state management for audio recording
 pub struct RecordingState {
     #[cfg(target_os = "linux")]
@@ -108,6 +154,8 @@ pub struct RecordingState {
     // Audio devices
     microphone_device: Mutex<Option<Arc<AudioDevice>>>,
     system_device: Mutex<Option<Arc<AudioDevice>>>,
+
+    input_activity: Mutex<[InputActivity; 2]>,
 
     // Audio pipeline
     audio_sender: Mutex<Option<mpsc::UnboundedSender<AudioChunk>>>,
@@ -140,6 +188,7 @@ impl RecordingState {
             is_paused: AtomicBool::new(false),
             microphone_device: Mutex::new(None),
             system_device: Mutex::new(None),
+            input_activity: Mutex::default(),
             audio_sender: Mutex::new(None),
             buffer_pool: AudioBufferPool::new(16, 48000), // Pool of 16 buffers with 48kHz samples capacity
             error_count: AtomicU32::new(0),
@@ -155,6 +204,7 @@ impl RecordingState {
 
     // Recording control
     pub fn start_recording(&self) -> Result<()> {
+        *self.input_activity.lock().unwrap() = Default::default();
         self.is_recording.store(true, Ordering::SeqCst);
         *self.recording_start.lock().unwrap() = Some(Instant::now());
         self.error_count.store(0, Ordering::SeqCst);
@@ -209,6 +259,33 @@ impl RecordingState {
 
         self.is_paused.store(false, Ordering::SeqCst);
         Ok(())
+    }
+
+    pub(crate) fn observe_input(&self, chunk: &AudioChunk) {
+        if !self.is_active() || chunk.data.is_empty() {
+            return;
+        }
+        let index = match chunk.device_type {
+            DeviceType::Microphone => 0,
+            DeviceType::System => 1,
+        };
+        self.input_activity.lock().unwrap()[index].observe(Instant::now(), &chunk.data);
+    }
+
+    pub(crate) fn input_levels(&self) -> RecordingInputLevels {
+        let inactive = if !self.is_recording() {
+            Some("off")
+        } else if self.is_paused() {
+            Some("paused")
+        } else {
+            None
+        };
+        let inputs = self.input_activity.lock().unwrap();
+        let now = Instant::now();
+        RecordingInputLevels {
+            microphone: inputs[0].snapshot(now, inactive),
+            system: inputs[1].snapshot(now, inactive),
+        }
     }
 
     pub fn is_recording(&self) -> bool {
@@ -416,6 +493,7 @@ impl Default for RecordingState {
             is_paused: AtomicBool::new(false),
             microphone_device: Mutex::new(None),
             system_device: Mutex::new(None),
+            input_activity: Mutex::default(),
             audio_sender: Mutex::new(None),
             buffer_pool: AudioBufferPool::new(16, 48000), // Pool of 16 buffers with 48kHz samples capacity
             error_count: AtomicU32::new(0),
@@ -529,5 +607,32 @@ mod linux_capture_error_tests {
             receiver.try_recv(),
             Err(mpsc::error::TryRecvError::Disconnected)
         ));
+    }
+}
+#[cfg(test)]
+mod input_activity_tests {
+    use super::*;
+
+    #[test]
+    fn recording_inputs_report_signal_silence_and_stale_streams_independently() {
+        let mut microphone = InputActivity::default();
+        let mut system = InputActivity::default();
+        let start = Instant::now();
+
+        microphone.observe(start, &[0.08; 64]);
+        system.observe(start, &[0.0; 64]);
+        assert_eq!(microphone.snapshot(start, None).status, "receiving");
+        assert_eq!(system.snapshot(start, None).status, "quiet");
+
+        let later = start + Duration::from_secs(1);
+        microphone.observe(later, &[0.0; 64]);
+        system.observe(later, &[0.06; 64]);
+        assert_eq!(microphone.snapshot(later, None).status, "quiet");
+        assert_eq!(system.snapshot(later, None).status, "receiving");
+
+        let stale = later + Duration::from_secs(3);
+        assert_eq!(system.snapshot(stale, None).status, "unavailable");
+        assert_eq!(system.snapshot(later, Some("paused")).level, 0.0);
+        assert_eq!(system.snapshot(later, Some("off")).status, "off");
     }
 }

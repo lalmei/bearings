@@ -66,6 +66,7 @@ export type CallResult = {
   kind: 'brief' | 'ask';
   topic: string;
   advice: string;
+  followup?: string;
   sources: CallPassage[];
 };
 
@@ -129,8 +130,9 @@ export function lookupCallContext(index: CallIndex, utterance: string, recent: s
   const query = callTerms(utterance).filter(term => !generic.has(term));
   const nearby = callTerms(recent).filter(term => !generic.has(term)).slice(-32);
   const namedSection = query.find(term => /^(appendix|section)[a-z]\.\d+$/.test(term));
-  const documentRequest = /\b(?:document|report|file|paper|section|appendix|page|cite|source|where (?:is|does|did|can))\b/i.test(utterance);
-  const borrowContext = documentRequest || (/\b(?:it|that|this)\b/i.test(utterance) && isAdviceTrigger(utterance));
+  const documentRequest = /\b(?:brief|document|report|file|paper|section|appendix|page|cite|source|where (?:is|does|did|can))\b/i.test(utterance);
+  const contextNamesMaterial = /\b(?:brief|document|report|file|paper|policy|notes)\b/i.test(recent);
+  const borrowContext = documentRequest || (contextNamesMaterial && isAdviceTrigger(utterance)) || (/\b(?:it|that|this)\b/i.test(utterance) && isAdviceTrigger(utterance));
   const queryText = canonical(utterance);
   const phrase = [...new Set([...query, ...(borrowContext ? nearby.slice(-7) : [])])].slice(0, 14).join(' ');
   const ranked = index.passages.flatMap(passage => {
@@ -172,6 +174,47 @@ export function decodeCallResult(raw: string, candidates: CallPassage[]): CallRe
     const ids: unknown[] = Array.isArray(value.sources) ? value.sources : [];
     const sources = candidates.filter(candidate => ids.includes(candidate.id));
     if (value.kind === 'brief' && !sources.length) return;
-    return { kind: value.kind, topic: clip(value.topic.trim(), 80), advice: clip(value.advice.trim(), 500), sources };
+    const followup = typeof value.followup === 'string' && value.followup.trim() ? clip(value.followup.trim(), 240) : undefined;
+    return { kind: value.kind, topic: clip(value.topic.trim(), 80), advice: clip(value.advice.trim(), 500), sources, ...(followup ? { followup } : {}) };
   } catch { return; }
+}
+
+export type LiveCallTurn = {
+  id: string;
+  text: string;
+  audio_start_time?: number;
+  is_partial?: boolean;
+};
+
+export type CallHighlight = {
+  turnId: string;
+  start: number;
+  end: number;
+};
+
+export function callTurnKey(turn: LiveCallTurn): string {
+  return turn.audio_start_time === undefined ? turn.id : String(turn.audio_start_time);
+}
+
+export function prepareCallTurn(
+  index: CallIndex,
+  turn: LiveCallTurn,
+  earlier: LiveCallTurn[],
+  focus?: string,
+): (Lookup & { highlight: CallHighlight; heard: string; context: string }) | undefined {
+  if (turn.is_partial || !turn.text.trim()) return;
+  const clauses = Array.from(turn.text.matchAll(/[^.!?]+[.!?]?/g));
+  const question = clauses.find(clause => isAdviceTrigger(clause[0]));
+  const topicReturn = /\b(?:go back to|return to|revisit|pull up|check)\b/i;
+  const reference = clauses.find(clause => topicReturn.test(clause[0]) && callTerms(clause[0]).length >= 2);
+  const trigger = question ?? reference;
+  if (!trigger) return;
+
+  const start = (trigger.index ?? 0) + trigger[0].length - trigger[0].trimStart().length;
+  const end = start + trigger[0].trim().length;
+  const heard = clip(turn.text.slice(start, end), 580);
+  const context = clip(earlier.filter(item => !item.is_partial).slice(-4).map(item => item.text).join('\n'), 960);
+  const lookup = lookupCallContext(index, heard, context, focus);
+  if (!lookup.sources.length && !/\b(?:brief|document|report|file|policy|notes|scope|pilot|rollout|kickoff|export)\b/i.test(heard + ' ' + context)) return;
+  return { ...lookup, highlight: { turnId: turn.id, start, end }, heard, context };
 }

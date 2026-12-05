@@ -1,4 +1,5 @@
 import { VirtualizedTranscriptView } from '@/components/VirtualizedTranscriptView';
+import { RecordingAudioInputs } from '@/components/RecordingAudioInputs';
 import { PermissionWarning } from '@/components/PermissionWarning';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
@@ -10,7 +11,8 @@ import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { usePermissionCheck } from '@/hooks/usePermissionCheck';
 import { ModalType } from '@/hooks/useModalState';
 import { useIsLinux } from '@/hooks/usePlatform';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import type { CallHighlight } from '@/lib/call-helper';
 import { CallHelper } from './CallHelper';
 
 /**
@@ -38,6 +40,7 @@ export function TranscriptPanel({
   const { isRecording, isPaused } = useRecordingState();
   const { checkPermissions, isChecking, hasSystemAudio, hasMicrophone } = usePermissionCheck();
   const isLinux = useIsLinux();
+  const [highlight, setHighlight] = useState<CallHighlight | null>(null);
 
   // Convert transcripts to segments for virtualized view
   const segments = useMemo(() =>
@@ -89,7 +92,7 @@ export function TranscriptPanel({
             </div>
           </div>
         </div>
-        <CallHelper />
+        {isRecording && <div className="mt-3"><RecordingAudioInputs /></div>}
       </div>
 
       {/* Permission Warning - Not needed on Linux */}
@@ -105,19 +108,23 @@ export function TranscriptPanel({
       )}
 
       {/* Transcript content */}
-      <div className="pb-20">
-        <div className="flex justify-center">
-          <div className="w-2/3 max-w-[750px]">
+      <div className="grid items-start pb-20 lg:grid-cols-[minmax(0,3fr)_minmax(280px,2fr)]">
+        <div className="order-2 flex justify-center lg:order-1">
+          <div className="w-full max-w-[750px] px-3">
             <VirtualizedTranscriptView
               segments={segments}
               isRecording={isRecording}
               isPaused={isPaused}
               isProcessing={isProcessingStop}
               isStopping={isStopping}
+              highlight={highlight}
               enableStreaming={isRecording}
               showConfidence={true}
             />
           </div>
+        </div>
+        <div className="order-1 min-w-0 border-b bg-violet-50/30 lg:sticky lg:top-24 lg:order-2 lg:border-b-0 lg:border-l">
+          <CallHelper onHighlight={setHighlight} />
         </div>
       </div>
     </div>

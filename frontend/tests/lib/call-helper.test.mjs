@@ -74,3 +74,15 @@ test('resolves an indirect document question from prior project context and pin'
   assert.match(indirect.sources[0].excerpt, /Appendix D.2/);
   assert.equal(lookupCallContext(index, 'Where does the report cover that?', '', 'analysis-report.tex').sources.length, 0);
 });
+
+test('live call turn scopes an indirect question to the linked brief and highlights only the question', async () => {
+  const { prepareCallTurn } = await import('../../src/lib/call-helper.ts');
+  const index = indexCallSources([{ name: 'Pilot brief', text: '## Pilot timing\nThe two-week pilot begins when the sample export is received.' }]);
+  const earlier = [{ id: '1', text: 'I’ve got the pilot brief open.' }];
+  const text = 'The pilot runs for two weeks. Is that from kickoff, or from when we receive the sample export?';
+  const turn = prepareCallTurn(index, { id: '2', text }, earlier);
+  assert.equal(text.slice(turn.highlight.start, turn.highlight.end), 'Is that from kickoff, or from when we receive the sample export?');
+  assert.match(turn.sources[0].excerpt, /sample export is received/);
+  assert.equal(prepareCallTurn(index, { id: '3', text: 'Great to see everyone today!' }, earlier), undefined);
+  assert.equal(prepareCallTurn(index, { id: '2', text, is_partial: true }, earlier), undefined);
+});

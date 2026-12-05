@@ -489,6 +489,10 @@ impl RecordingManager {
         self.state.is_active()
     }
 
+    pub(crate) fn input_levels(&self) -> super::recording_state::RecordingInputLevels {
+        self.state.input_levels()
+    }
+
     /// Get recording statistics
     pub fn get_stats(&self) -> super::recording_state::RecordingStats {
         self.state.get_stats()
