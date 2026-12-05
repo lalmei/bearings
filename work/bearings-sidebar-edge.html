@@ -1,0 +1,335 @@
+<style>
+#bearings-sidebar-preview {
+  color-scheme: light dark;
+  --paper: light-dark(#fff, #18191f);
+  --sidebar: light-dark(#f5f5f8, #202127);
+  --text: light-dark(#242633, #f0f0f5);
+  --muted: light-dark(#5d6476, #b7bdcc);
+  --line: light-dark(#dddfe7, #3b3d48);
+  --soft: light-dark(#e9ebf1, #2d303a);
+  --tint: light-dark(#e9ebfa, #313658);
+  --indigo: light-dark(#434f93, #c4ccff);
+  --ink: light-dark(#101013, #0c0c0f);
+  --rail: 64px;
+  --wide: 244px;
+  --side: var(--wide);
+  --travel: 270ms;
+  --ease: cubic-bezier(.22,.72,.24,1);
+  position: relative;
+  isolation: isolate;
+  min-height: 602px;
+  background: var(--paper);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+#bearings-sidebar-preview[data-appearance='light'] { color-scheme: light; }
+#bearings-sidebar-preview[data-appearance='dark'] { color-scheme: dark; }
+#bearings-sidebar-preview[data-closed] { --side: var(--rail); }
+#bearings-sidebar-preview * { box-sizing: border-box; }
+#bearings-sidebar-preview [hidden] { display: none !important; }
+#bearings-sidebar-preview button, #bearings-sidebar-preview input, #bearings-sidebar-preview select { color: inherit; font: inherit; }
+#bearings-sidebar-preview button { cursor: pointer; }
+#bearings-sidebar-preview :focus-visible { outline: 2px solid var(--indigo); outline-offset: 3px; }
+#bearings-sidebar-preview [data-lucide], #bearings-sidebar-preview .lucide { width: 17px; height: 17px; flex: 0 0 17px; }
+#bearings-sidebar-preview .mark { width: 25px; height: 25px; flex: 0 0 25px; object-fit: contain; }
+@media (prefers-color-scheme: dark) {
+  #bearings-sidebar-preview:not([data-appearance='light']) .mark { filter: invert(1); }
+}
+#bearings-sidebar-preview[data-appearance='dark'] .mark { filter: invert(1); }
+#bearings-sidebar-preview .sidebar-region {
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto 0 0;
+  width: var(--side);
+  border-inline-end: 1px solid var(--line);
+  background: var(--sidebar);
+  transition: width var(--travel) var(--ease);
+}
+#bearings-sidebar-preview .edge-toggle {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: 17px;
+  inset-inline-start: var(--side);
+  transform: translateX(-50%);
+  transition: inset-inline-start var(--travel) var(--ease), background-color 140ms, border-color 140ms;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--muted);
+  box-shadow: 0 2px 5px #10132212;
+  touch-action: manipulation;
+}
+#bearings-sidebar-preview .edge-toggle:hover, #bearings-sidebar-preview .edge-toggle:focus-visible {
+  color: var(--indigo);
+  background: var(--tint);
+  border-color: color-mix(in srgb, var(--indigo) 35%, var(--line));
+}
+#bearings-sidebar-preview .panel-glyph {
+  position: relative;
+  display: block;
+  width: 17px;
+  height: 15px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  overflow: hidden;
+}
+#bearings-sidebar-preview .panel-divider { position: absolute; inset: 0 auto 0 0; transform: translateX(5px); transition: transform var(--travel) var(--ease); }
+#bearings-sidebar-preview .panel-divider::after { content: ''; display: block; height: 100%; border-inline-end: 1.5px solid currentColor; }
+#bearings-sidebar-preview .panel-fill { position: absolute; inset: 0 auto 0 0; width: 5px; background: currentColor; opacity: .16; transition: width var(--travel) var(--ease); }
+#bearings-sidebar-preview[data-closed] .panel-divider { transform: translateX(2px); }
+#bearings-sidebar-preview[data-closed] .panel-fill { width: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  #bearings-sidebar-preview .edge-toggle:not(.just-toggled):is(:hover,:focus-visible) .panel-divider::after { animation: bearings-panel-nudge-in 410ms ease-in-out; }
+  #bearings-sidebar-preview[data-closed] .edge-toggle:not(.just-toggled):is(:hover,:focus-visible) .panel-divider::after { animation-name: bearings-panel-nudge-out; }
+  @keyframes bearings-panel-nudge-in { 50% { transform: translateX(-2px); } }
+  @keyframes bearings-panel-nudge-out { 50% { transform: translateX(2px); } }
+}
+#bearings-sidebar-preview .sidebar-content { display: flex; flex-direction: column; height: 100%; width: 100%; padding: 12px 12px 10px; overflow: hidden; }
+#bearings-sidebar-preview .brand { display:flex; align-items:center; gap:8px; padding-inline: 7px; height: 42px; margin: 0 0 11px; font-size: 18px; font-weight: 680; white-space: nowrap; }
+#bearings-sidebar-preview .navigation { display:grid; gap: 5px; }
+#bearings-sidebar-preview .nav-row, #bearings-sidebar-preview .entry {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  text-align: start;
+  white-space: nowrap;
+}
+#bearings-sidebar-preview .nav-row:hover { background: var(--soft); }
+#bearings-sidebar-preview .entry { min-height: 30px; color: var(--muted); }
+#bearings-sidebar-preview .entry span { overflow: hidden; text-overflow: ellipsis; }
+#bearings-sidebar-preview .nav-row[aria-current='page']:not(.create) { background: var(--tint); color: var(--indigo); font-weight: 620; }
+#bearings-sidebar-preview .create { background: var(--ink); color: #fff; font-weight: 640; }
+#bearings-sidebar-preview .create:hover { background: #292930; }
+#bearings-sidebar-preview .search-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  margin-bottom: 9px;
+  min-height: 36px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+}
+#bearings-sidebar-preview .search-label input { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; }
+#bearings-sidebar-preview .search-label input::placeholder { color: var(--muted); }
+#bearings-sidebar-preview .search-rail { display: none; }
+#bearings-sidebar-preview .meetings { padding: 9px 0; }
+#bearings-sidebar-preview .group-label { margin: 8px 8px 2px; color: var(--muted); font-size: 12px; font-weight: 650; }
+#bearings-sidebar-preview .sidebar-footer { display: grid; gap: 2px; margin-top: auto; border-top: 1px solid var(--line); padding-top: 7px; }
+#bearings-sidebar-preview .version { text-align: center; color: var(--muted); font-size: 11px; margin-top: 5px; }
+#bearings-sidebar-preview[data-closed] :is(.nav-label,.search-label,.meetings,.version) { display: none; }
+#bearings-sidebar-preview[data-closed] :is(.brand,.nav-row) { justify-content: center; padding-inline: 0; }
+#bearings-sidebar-preview[data-closed] .search-rail { display: flex; margin-bottom: 8px; }
+#bearings-sidebar-preview .workspace { min-height: inherit; margin-inline-start: var(--side); transition: margin-inline-start var(--travel) var(--ease); padding: 18px 20px 82px 29px; }
+#bearings-sidebar-preview .heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 14px; row-gap: 7px; }
+#bearings-sidebar-preview h1 { margin: 0; font-size: clamp(23px, 4vw, 30px); line-height: 1.2; letter-spacing: -.028em; }
+#bearings-sidebar-preview .outline-button { display: inline-flex; align-items: center; gap: 7px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); white-space: nowrap; }
+#bearings-sidebar-preview .materials { margin: 8px 0 11px; color: var(--indigo); }
+#bearings-sidebar-preview .materials summary { width: fit-content; cursor: pointer; }
+#bearings-sidebar-preview .audio, #bearings-sidebar-preview .audio-role { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#bearings-sidebar-preview .audio { column-gap: 18px; }
+#bearings-sidebar-preview .track { width: 32px; height: 5px; border-radius: 8px; background: var(--line); }
+#bearings-sidebar-preview .secondary { color: var(--muted); }
+#bearings-sidebar-preview .meeting-tabs { display: flex; flex-wrap: wrap; align-items: center; column-gap: 14px; border-bottom: 1px solid var(--line); margin-top: 16px; }
+#bearings-sidebar-preview .meeting-tabs button { padding: 5px 0 8px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); }
+#bearings-sidebar-preview .meeting-tabs button[aria-pressed='true'] { border-color: var(--indigo); color: var(--indigo); font-weight: 650; }
+#bearings-sidebar-preview .transcript { display: grid; justify-items: center; gap: 4px; margin-top: 15px; padding: 19px 10px; border: 1px solid #303035; border-radius: 9px; background: #111113; color: #f7f7f8; text-align: center; }
+#bearings-sidebar-preview .transcript p { color: #b4b4bc; margin: 0; font-size: 13px; }
+#bearings-sidebar-preview .transcript-mark { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid #424247; background: #252529; border-radius: 50%; margin-bottom: 4px; }
+#bearings-sidebar-preview .helper { margin-top: 23px; }
+#bearings-sidebar-preview .helper h2 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 16px; }
+#bearings-sidebar-preview .helper .outline-button:disabled { opacity: .58; cursor: default; }
+#bearings-sidebar-preview .suggestion { margin: 8px 0 0; padding: 10px 12px; border-radius: 9px; background: var(--tint); color: var(--indigo); font-weight: 620; }
+#bearings-sidebar-preview .record { position: absolute; inset-block-end: 18px; inset-inline-start: calc(50% + var(--side) / 2); transform: translateX(-50%); transition: inset-inline-start var(--travel) var(--ease); display: grid; place-items: center; width: 62px; height: 44px; border-radius: 99px; border: 1px solid #414149; background: var(--ink); color: #fff; box-shadow: 0 5px 14px #0003; }
+#bearings-sidebar-preview .record[data-on] { background: #842731; }
+#bearings-sidebar-preview .settings-fields { display: grid; justify-items: start; gap: 8px; margin-top: 24px; }
+#bearings-sidebar-preview .settings-fields select { padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); }
+#bearings-sidebar-preview .compact-dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--text); width: min(340px, 90%); padding: 17px; }
+#bearings-sidebar-preview .compact-dialog::backdrop { background: #15162460; }
+#bearings-sidebar-preview .compact-dialog h2 { margin: 0; font-size: 16px; }
+#bearings-sidebar-preview .scrim { display: none; }
+@media (max-width: 580px) {
+  #bearings-sidebar-preview { --wide: min(222px, 76%); --rail: 56px; }
+  #bearings-sidebar-preview .workspace { margin-inline-start: var(--rail); padding-inline: 24px 12px; }
+  #bearings-sidebar-preview .record { inset-inline-start: calc(50% + var(--rail) / 2); }
+  #bearings-sidebar-preview:not([data-closed]) .scrim { display: block; position: absolute; inset: 0; z-index: 1; background: #13142142; }
+  #bearings-sidebar-preview .sidebar-content { padding-inline: 8px; }
+  #bearings-sidebar-preview .track { width: 21px; }
+}
+@media (pointer: coarse) {
+  #bearings-sidebar-preview .edge-toggle::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
+}
+@media (prefers-reduced-motion: reduce) { #bearings-sidebar-preview { --travel: 0ms; } }
+</style>
+<div id="bearings-sidebar-preview" aria-label="Bearings desktop mockup">
+  <button class="edge-toggle cursor-interaction" type="button" aria-label="Hide sidebar" aria-controls="bearings-preview-sidebar" aria-expanded="true" data-tooltip="Hide sidebar" data-tooltip-placement="right"><span class="panel-glyph" aria-hidden="true"><span class="panel-fill"></span><span class="panel-divider"></span></span></button>
+  <aside class="sidebar-region" id="bearings-preview-sidebar" aria-label="Bearings sidebar">
+    <div class="sidebar-content">
+      <div class="brand"><img class="mark" alt=""><span class="nav-label">Bearings</span></div>
+      <label class="search-label"><i data-lucide="search" aria-hidden="true"></i><input type="search" aria-label="Search meeting content" placeholder="Search meeting content…"></label>
+      <button class="nav-row search-rail" type="button" aria-label="Search meeting content" data-tooltip="Search" data-tooltip-placement="right"><i data-lucide="search" aria-hidden="true"></i></button>
+      <nav class="navigation" aria-label="Workspace">
+        <button class="nav-row" type="button" data-page="home" aria-label="Home"><i data-lucide="house" aria-hidden="true"></i><span class="nav-label">Home</span></button>
+        <button class="nav-row create" type="button" data-page="meeting" aria-label="New Meeting" aria-current="page"><i data-lucide="plus" aria-hidden="true"></i><span class="nav-label">New Meeting</span></button>
+        <button class="nav-row" type="button" data-page="notes" aria-label="Meeting Notes"><i data-lucide="square-pen" aria-hidden="true"></i><span class="nav-label">Meeting Notes</span></button>
+      </nav>
+      <div class="meetings">
+        <div class="meeting-group">
+          <div class="group-label">Recent</div>
+          <div class="entry"><i data-lucide="file-text" aria-hidden="true"></i><span>Project kickoff</span></div>
+          <div class="entry"><i data-lucide="file-text" aria-hidden="true"></i><span>Weekly design review</span></div>
+          <div class="entry"><i data-lucide="file-text" aria-hidden="true"></i><span>December planning</span></div>
+        </div>
+        <div class="meeting-group">
+          <div class="group-label">Earlier</div>
+          <div class="entry"><i data-lucide="file-text" aria-hidden="true"></i><span>Product walkthrough</span></div>
+          <div class="entry"><i data-lucide="file-text" aria-hidden="true"></i><span>Engineering sync</span></div>
+        </div>
+        <div class="entry" data-no-results hidden>No matching meetings</div>
+      </div>
+      <div class="sidebar-footer">
+        <div class="nav-row"><i data-lucide="upload" aria-hidden="true"></i><span class="nav-label">Import Audio</span></div>
+        <button class="nav-row" type="button" data-page="settings" aria-label="Settings"><i data-lucide="settings" aria-hidden="true"></i><span class="nav-label">Settings</span></button>
+        <div class="nav-row"><i data-lucide="messages-square" aria-hidden="true"></i><span class="nav-label">Send Feedback</span></div>
+        <div class="version">v0.5.0</div>
+      </div>
+    </div>
+  </aside>
+  <div class="scrim" aria-hidden="true"></div>
+  <main class="workspace">
+    <section data-screen="meeting" aria-labelledby="bearings-preview-meeting-heading">
+      <div class="heading"><h1 id="bearings-preview-meeting-heading">New Meeting</h1><button type="button" class="outline-button" data-compact><i data-lucide="minimize-2" aria-hidden="true"></i>Compact</button></div>
+      <details class="materials"><summary>Linked materials</summary><span class="secondary">No materials linked</span></details>
+      <div class="audio" aria-label="Audio inputs">
+        <div class="audio-role"><i data-lucide="mic" aria-hidden="true"></i>Microphone <span class="track" aria-hidden="true"></span><span class="secondary" data-mic>Off</span></div>
+        <div class="audio-role"><i data-lucide="volume-2" aria-hidden="true"></i>System audio <span class="track" aria-hidden="true"></span><span class="secondary">Off</span></div>
+      </div>
+      <div class="meeting-tabs" aria-label="Meeting view" role="group"><button type="button" aria-pressed="true" data-pane="transcript">Transcript</button><button type="button" aria-pressed="false" data-pane="notes">Notes</button><button type="button" aria-pressed="false" data-pane="catchup">Catch me up</button></div>
+      <div class="transcript" aria-live="polite"><span class="transcript-mark"><i data-lucide="file-text" aria-hidden="true"></i></span><strong data-empty-title>No transcript yet</strong><p data-empty-text>The words appear here once the recording has been transcribed.</p></div>
+      <section class="helper" aria-label="Call helper"><div class="heading"><h2><img class="mark" alt="">Call helper</h2><button type="button" class="outline-button" disabled>Pause suggestions</button></div><p class="suggestion">No suggestions yet</p></section>
+      <button class="record" type="button" aria-label="Start demo recording" aria-pressed="false" data-tooltip="Start demo recording"><i data-lucide="mic" aria-hidden="true"></i></button>
+    </section>
+    <section data-screen="home" hidden><h1>Home</h1><p class="secondary">Open New Meeting to return to the recording workspace.</p></section>
+    <section data-screen="notes" hidden><h1>Meeting Notes</h1><p class="secondary">No meeting selected.</p></section>
+    <section data-screen="settings" hidden><h1>Settings</h1><div class="settings-fields"><label for="bearings-preview-appearance">Appearance</label><select id="bearings-preview-appearance"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></div></section>
+  </main>
+  <dialog class="compact-dialog"><div class="heading"><h2>Call helper</h2><button class="outline-button" type="button" data-close-compact>Close</button></div><p class="secondary">No suggestions yet</p></dialog>
+</div>
+<script>
+(() => {
+  const root = document.getElementById('bearings-sidebar-preview');
+  const toggle = root.querySelector('.edge-toggle');
+  const workspace = root.querySelector('.workspace');
+  const narrow = matchMedia('(max-width: 580px)');
+  const search = root.querySelector('input[type="search"]');
+  const groups = [...root.querySelectorAll('.meeting-group')];
+  const routes = [...root.querySelectorAll('[data-page]')];
+  const screens = [...root.querySelectorAll('[data-screen]')];
+  const compact = root.querySelector('dialog');
+  let desktopClosed = false;
+
+  const renderSidebar = (closed) => {
+    root.toggleAttribute('data-closed', closed);
+    const label = closed ? 'Show sidebar' : 'Hide sidebar';
+    toggle.setAttribute('aria-label', label);
+    toggle.setAttribute('aria-expanded', String(!closed));
+    toggle.dataset.tooltip = label;
+    workspace.inert = narrow.matches && !closed;
+  };
+  const syncViewport = () => renderSidebar(narrow.matches || desktopClosed);
+  syncViewport();
+  narrow.addEventListener('change', syncViewport);
+
+  toggle.addEventListener('click', () => {
+    const closed = !root.hasAttribute('data-closed');
+    if (!narrow.matches) desktopClosed = closed;
+    toggle.classList.add('just-toggled');
+    renderSidebar(closed);
+  });
+  toggle.addEventListener('pointerenter', (event) => {
+    if (!event.buttons) toggle.classList.remove('just-toggled');
+  });
+  toggle.addEventListener('blur', () => toggle.classList.remove('just-toggled'));
+  root.querySelector('.scrim').addEventListener('click', () => {
+    renderSidebar(true);
+    toggle.focus();
+  });
+  root.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && narrow.matches && !root.hasAttribute('data-closed')) {
+      renderSidebar(true);
+      toggle.focus();
+    }
+  });
+  root.querySelector('.search-rail').addEventListener('click', () => {
+    if (!narrow.matches) desktopClosed = false;
+    renderSidebar(false);
+    search.focus();
+  });
+  search.addEventListener('input', () => {
+    const query = search.value.trim().toLowerCase();
+    for (const group of groups) {
+      const entries = [...group.querySelectorAll('.entry')];
+      for (const entry of entries) entry.hidden = !entry.textContent.toLowerCase().includes(query);
+      group.hidden = entries.every(entry => entry.hidden);
+    }
+    root.querySelector('[data-no-results]').hidden = groups.some(group => !group.hidden);
+  });
+  for (const route of routes) {
+    route.addEventListener('click', () => {
+      for (const item of routes) item.removeAttribute('aria-current');
+      route.setAttribute('aria-current', 'page');
+      for (const screen of screens) screen.hidden = route.dataset.page !== screen.dataset.screen;
+      if (narrow.matches) {
+        renderSidebar(true);
+        toggle.focus();
+      }
+    });
+  }
+  root.querySelector('select').addEventListener('change', (event) => { root.dataset.appearance = event.target.value; });
+  root.querySelector('[data-compact]').addEventListener('click', () => compact.showModal());
+  root.querySelector('[data-close-compact]').addEventListener('click', () => compact.close());
+
+  const tabLabels = {
+    transcript: ['No transcript yet', 'The words appear here once the recording has been transcribed.'],
+    notes: ['No notes yet', 'Meeting notes appear here.'],
+    catchup: ['Nothing to catch up on yet', 'A recap appears as the conversation progresses.'],
+  };
+  const panes = [...root.querySelectorAll('[data-pane]')];
+  for (const pane of panes) {
+    pane.addEventListener('click', () => {
+      for (const item of panes) item.setAttribute('aria-pressed', String(item === pane));
+      const [title, text] = tabLabels[pane.dataset.pane];
+      root.querySelector('[data-empty-title]').textContent = title;
+      root.querySelector('[data-empty-text]').textContent = text;
+    });
+  }
+  const record = root.querySelector('.record');
+  record.addEventListener('click', () => {
+    const on = record.toggleAttribute('data-on');
+    const label = on ? 'Stop demo recording' : 'Start demo recording';
+    record.setAttribute('aria-pressed', String(on));
+    record.setAttribute('aria-label', label);
+    record.dataset.tooltip = label;
+    root.querySelector('[data-mic]').textContent = on ? 'On' : 'Off';
+  });
+  for (const mark of root.querySelectorAll('img.mark')) {
+    mark.src = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0IgogICAgIHJvbGU9ImltZyIgYXJpYS1sYWJlbGxlZGJ5PSJtYXJrLXRpdGxlIiBmaWxsPSJjdXJyZW50Q29sb3IiPgogIDx0aXRsZSBpZD0ibWFyay10aXRsZSI+UGljayB1cCB0aGUgdGhyZWFkPC90aXRsZT4KICA8cGF0aCBkPSIKICAgIE01IDI1CiAgICBDNSAxNCAxMyA4IDI3IDgKICAgIHY4CiAgICBjLTcgMCAtMTEgMyAtMTIgOAogICAgaDcKICAgIGM1IDAgOCAyIDEyIDYKICAgIGwzIDMKICAgIHYtMTAKICAgIGgxNQogICAgYzQgMCA3IDMgNyA3CiAgICB2OQogICAgYzAgMTEgLTggMTcgLTIyIDE3CiAgICB2LTgKICAgIGM3IDAgMTEgLTMgMTIgLTgKICAgIGgtNwogICAgYy01IDAgLTggLTIgLTEyIC02CiAgICBsLTMgLTMKICAgIHYxMAogICAgSDEyCiAgICBjLTQgMCAtNyAtMyAtNyAtNwogICAgWiIvPgo8L3N2Zz4K';
+  }
+})();
+</script>

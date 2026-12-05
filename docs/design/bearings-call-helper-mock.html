@@ -1,67 +1,237 @@
 <style>
-#bearings-mock { color-scheme:light; --ink:#212038; --muted:#66647a; --line:#e5e3ec; --indigo:#5143a5; --lavender:#f0ecff; font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--ink); }
+#bearings-mock {
+  color-scheme:light dark;
+  --ink:light-dark(#242631,#f0f1f5);
+  --muted:light-dark(#626878,#afb5c3);
+  --canvas:light-dark(#fff,#17191e);
+  --chrome:light-dark(#f7f7f9,#1e2026);
+  --helper:light-dark(#fafafd,#1b1d23);
+  --sidebar-bg:light-dark(#f7f7f9,#1d1f25);
+  --control:light-dark(#fff,#272a33);
+  --line:light-dark(#e2e4ea,#383c47);
+  --control-line:light-dark(#babfcd,#717a8b);
+  --control-hover:light-dark(#818ba9,#9da8c0);
+  --indigo:light-dark(#43508e,#b5c1ff);
+  --lavender:light-dark(#eceefa,#292e46);
+  --subtle-accent:light-dark(#f3f4fc,#232738);
+  --highlight-bg:light-dark(#e0e5fb,#39446a);
+  --highlight-fg:light-dark(#2f3a74,#ecf0ff);
+  --sidebar-hover:light-dark(#ecedf2,#272a33);
+  --sidebar-selected:light-dark(#e8ebfb,#303750);
+  --record-fg:light-dark(#9c363b,#ffb2ab);
+  --record-dot:light-dark(#c14e51,#f28780);
+  --danger-bg:light-dark(#fae9e8,#432b2d);
+  --positive:light-dark(#27634e,#91d6b8);
+  --level-fill:light-dark(#3a7d63,#76c7a6);
+  --level-track:light-dark(#e0e3ea,#414754);
+  --search-bg:light-dark(#f9efda,#3b3224);
+  --search-fg:light-dark(#594321,#f5d9a1);
+  --new-meeting-bg:light-dark(#000,#292d38);
+  --new-meeting-hover:light-dark(#272727,#363b49);
+  --new-meeting-fg:light-dark(#fff,#f0f1f5);
+  --new-meeting-border:light-dark(#000,#717a8b);
+  --pill-bg:light-dark(#0c0c0c,#fff);
+  --pill-fg:light-dark(#fff,#303641);
+  --pill-border:light-dark(#262626,#e4e7ef);
+  --pill-muted:light-dark(#b8bbc4,#4e5665);
+  --pill-hover:light-dark(#303030,#eeeaf4);
+  --pill-button-bg:light-dark(#eef0fa,#45518e);
+  --pill-button-fg:light-dark(#303b72,#fff);
+  --pill-button-hover:light-dark(#dfe4f6,#38447e);
+  --pill-idle-circle:#e8ecfb;
+  --pill-idle-icon:#323e7a;
+  --pill-idle-hover:#dde3f8;
+  --pill-shadow:light-dark(#17152338,#08070c68);
+  --empty-top:light-dark(#131313,#23262e);
+  --empty-bottom:light-dark(#0a0a0a,#1c1f26);
+  --empty-border:light-dark(#262626,#383c47);
+  --empty-fg:light-dark(#f7f7f7,#f0f1f5);
+  --empty-muted:light-dark(#a3a3a3,#afb5c3);
+  --empty-icon-fg:light-dark(#bdbdbd,#b5c1ff);
+  --empty-icon-bg:light-dark(#222,#2b3149);
+  --empty-icon-border:light-dark(#343434,#586588);
+  --modal-overlay:light-dark(#211d3b50,#0009);
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:var(--ink);
+}
+#bearings-mock[data-theme="light"] { color-scheme:light; }
+#bearings-mock[data-theme="dark"] { color-scheme:dark; }
+#bearings-mock[data-theme="dark"] .logo { filter:invert(1); }
 #bearings-mock * { box-sizing:border-box; }
 #bearings-mock [hidden] { display:none !important; }
 #bearings-mock button,#bearings-mock select { font:inherit; color:inherit; }
-#bearings-mock button { background:white; border:1px solid var(--line); border-radius:8px; padding:6px 10px; cursor:pointer; }
-#bearings-mock button:hover { border-color:#a39acb; }
+#bearings-mock button { background:var(--control); border:1px solid var(--control-line); border-radius:8px; padding:6px 10px; cursor:pointer; }
+#bearings-mock button:hover { border-color:var(--control-hover); }
 #bearings-mock button:focus-visible,#bearings-mock select:focus-visible { outline:2px solid var(--indigo); outline-offset:2px; }
 #bearings-mock button:disabled { opacity:.55; cursor:default; }
 #bearings-mock button[aria-pressed="true"] { background:var(--lavender); color:var(--indigo); }
 #bearings-mock i, #bearings-mock svg { width:15px; height:15px; vertical-align:-2px; display:inline-block; }
 #bearings-mock .demo,#bearings-mock .row,#bearings-mock .buttons { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
-#bearings-mock .demo { padding:8px 0 12px; font-size:12px; color:light-dark(#565269,#e4dff3); color-scheme:light dark; }
-#bearings-mock .demo button,#bearings-mock .demo select { color:#514c66; }
-#bearings-mock .demo select { max-width:100%; background:white; border:1px solid var(--line); border-radius:6px; padding:4px; }
-#bearings-mock .window { container-type:inline-size; background:white; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
-#bearings-mock .titlebar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:11px 16px; border-bottom:1px solid var(--line); background:#f9f8fc; }
+#bearings-mock .demo { padding:8px 0 12px; font-size:12px; color:var(--muted); color-scheme:light dark; }
+#bearings-mock .demo button,#bearings-mock .demo select { color:var(--ink); }
+#bearings-mock .demo select { max-width:100%; background:var(--control); border:1px solid var(--control-line); border-radius:6px; padding:4px; }
+#bearings-mock .window { container-type:inline-size; background:var(--canvas); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+#bearings-mock .titlebar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:11px 16px; border-bottom:1px solid var(--line); background:var(--chrome); }
 #bearings-mock .brand { font-weight:650; }
+#bearings-mock .window-title-left { flex-wrap:nowrap; }
+#bearings-mock .window-title-left [data-action="sidebar"] { white-space:nowrap; }
 #bearings-mock .logo { width:20px; height:20px; vertical-align:middle; }
 #bearings-mock .lights { margin-right:6px; display:flex; gap:5px; }
 #bearings-mock .lights span { width:8px; height:8px; border-radius:50%; background:#e2b6bc; }
 #bearings-mock .lights span:nth-child(2) { background:#e8cf9d; }
 #bearings-mock .lights span:nth-child(3) { background:#b4d5c1; }
 #bearings-mock .frame { display:grid; grid-template-columns:auto minmax(0,1fr); }
-#bearings-mock .sidebar { width:154px; padding:20px 12px; background:#f8f7fb; border-right:1px solid var(--line); }
-#bearings-mock .sidebar p { padding:7px 8px; margin:5px 0; font-size:12px; }
-#bearings-mock .current { background:#ebe7f8; border-radius:7px; font-weight:650; }
+#bearings-mock .frame > main { container:sidebar-meeting / inline-size; min-width:0; display:flex; flex-direction:column; }
+#bearings-mock .recording-dock { margin-top:auto; padding:18px 12px 20px; display:grid; justify-items:center; }
+#bearings-mock .recording-pill {
+  --pill-morph:360ms cubic-bezier(.2,.75,.25,1);
+  position:relative; overflow:hidden; width:min(100%,68px); height:52px; padding:4px;
+  border:1px solid var(--pill-border); border-radius:999px; background:var(--pill-bg); color:var(--pill-fg); box-shadow:0 7px 18px var(--pill-shadow);
+  display:flex; align-items:center; transition:width var(--pill-morph);
+}
+#bearings-mock .recording-pill:not([data-phase="idle"]) { width:min(100%,382px); }
+#bearings-mock .recording-pill:focus-within:has(.recording-primary:focus-visible) { outline:2px solid var(--indigo); outline-offset:3px; }
+#bearings-mock .recording-pill .recording-primary {
+  position:relative; z-index:1; margin-inline-start:8px; border:0; border-radius:50%; width:42px; height:42px; flex:0 0 42px;
+  display:grid; place-items:center; padding:0; background:transparent; color:var(--pill-fg);
+  transition:margin-inline-start var(--pill-morph), background-color 220ms 45ms, color 220ms 45ms;
+}
+#bearings-mock .recording-pill .recording-primary:hover { background:var(--pill-hover); }
+#bearings-mock .recording-pill:not([data-phase="idle"]) .recording-primary { margin-inline-start:0; }
+#bearings-mock .recording-pill:not([data-phase="idle"]) .recording-primary { background:var(--pill-button-bg); color:var(--pill-button-fg); }
+#bearings-mock .recording-pill:not([data-phase="idle"]) .recording-primary:hover { background:var(--pill-button-hover); }
+#bearings-mock[data-theme="dark"] .recording-pill[data-phase="idle"] .recording-primary { background:var(--pill-idle-circle); color:var(--pill-idle-icon); }
+#bearings-mock[data-theme="dark"] .recording-pill[data-phase="idle"] .recording-primary:hover { background:var(--pill-idle-hover); }
+#bearings-mock .recording-primary svg { width:17px; height:17px; }
+#bearings-mock .recording-primary [data-capture-icon] { grid-area:1/1; opacity:0; transform:scale(.72); transition:opacity 170ms, transform 230ms; }
+#bearings-mock .recording-pill[data-phase="idle"] [data-capture-icon="idle"],
+#bearings-mock .recording-pill:not([data-phase="idle"]) [data-capture-icon="stop"] { opacity:1; transform:scale(1); }
+#bearings-mock .recording-details {
+  position:absolute; inset-block:4px; left:56px; right:14px; display:flex; align-items:center; gap:10px;
+  opacity:0; transform:translateX(-6px); pointer-events:none; transition:opacity 130ms, transform 180ms;
+}
+#bearings-mock .recording-pill:not([data-phase="idle"]) .recording-details {
+  opacity:1; transform:translateX(0); transition:opacity 230ms 80ms, transform 260ms 70ms;
+}
+#bearings-mock .recording-wave { display:grid; flex:1 1 auto; min-width:0; min-height:34px; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); align-items:center; overflow:hidden; }
+#bearings-mock .recording-wave span { display:block; width:min(55%,2px); justify-self:center; min-width:1px; height:var(--bar); border-radius:2px; background:var(--pill-fg); transform:scaleY(var(--gain,1)); transition:transform 200ms; }
+#bearings-mock .recording-wave span:nth-child(n+36) { opacity:.37; }
+#bearings-mock .recording-pill[data-phase="paused"] .recording-wave span { opacity:.32; }
+#bearings-mock .recording-elapsed { color:var(--pill-muted); font-size:12px; font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; min-width:31px; }
+@media (prefers-reduced-motion:reduce) {
+  #bearings-mock .recording-pill, #bearings-mock .recording-pill .recording-primary,
+  #bearings-mock .recording-pill [data-capture-icon], #bearings-mock .recording-pill .recording-details,
+  #bearings-mock .recording-wave span { transition:none; }
+}
+#bearings-mock .sidebar {
+  --sidebar-width:256px; --rail-width:64px;
+  width:var(--sidebar-width); background:var(--sidebar-bg); border-right:1px solid var(--line);
+  display:flex; flex-direction:column; min-width:0; min-height:465px;
+}
+#bearings-mock .side-top { padding:12px 12px 8px; display:grid; gap:10px; }
+#bearings-mock .side-navigation { padding:0 12px; }
+#bearings-mock .side-top button, #bearings-mock .side-navigation button, #bearings-mock .side-footer button { min-width:0; }
+#bearings-mock .sidebar .side-brand { display:flex; align-items:center; justify-content:center; gap:8px; min-height:36px; padding:4px; color:var(--ink); background:var(--sidebar-hover); border:0; border-radius:18px; font-weight:650; font-size:16px; }
+#bearings-mock .side-brand .logo { width:24px; height:24px; }
+#bearings-mock .side-search { display:flex; min-height:36px; align-items:center; gap:6px; padding:0 7px; background:var(--control); border:1px solid var(--control-line); border-radius:8px; color:var(--muted); }
+#bearings-mock .side-search:focus-within { outline:2px solid var(--indigo); outline-offset:1px; }
+#bearings-mock .side-search input { background:transparent; color:var(--ink); font:inherit; font-size:12px; min-width:0; flex:1; width:100%; border:0; outline:0; padding:0; }
+#bearings-mock .side-search input::placeholder { color:var(--muted); opacity:1; }
+#bearings-mock .side-search input::-webkit-search-cancel-button { display:none; }
+#bearings-mock .sidebar .side-icon { border:0; padding:4px; display:grid; place-items:center; background:transparent; color:var(--muted); min-width:24px; min-height:26px; }
+#bearings-mock .sidebar .side-icon:hover, #bearings-mock .sidebar .side-icon:focus-visible { background:var(--sidebar-hover); color:var(--indigo); }
+#bearings-mock .sidebar .side-delete:hover { color:var(--record-fg); background:var(--danger-bg); }
+#bearings-mock .sidebar .side-link { display:flex; align-items:center; gap:8px; width:100%; border:0; background:transparent; border-radius:7px; padding:8px; text-align:left; min-height:36px; }
+#bearings-mock .sidebar .side-link:hover { background:var(--sidebar-hover); }
+#bearings-mock .sidebar .side-link[aria-current="page"] { background:var(--sidebar-selected); color:var(--indigo); font-weight:650; }
+#bearings-mock .side-link svg { flex:none; }
+#bearings-mock .side-heading { display:flex; align-items:center; gap:8px; min-height:36px; padding:8px; font-weight:650; }
+#bearings-mock .side-heading svg { color:var(--muted); }
+#bearings-mock .sidebar .side-new,
+#bearings-mock .sidebar .side-new[aria-current="page"] { background:var(--new-meeting-bg); color:var(--new-meeting-fg); border:1px solid var(--new-meeting-border); font-weight:650; }
+#bearings-mock .sidebar .side-new:hover { background:var(--new-meeting-hover); }
+#bearings-mock .side-create { display:grid; gap:6px; margin:4px 0 10px; }
+#bearings-mock .side-section h3 { padding:2px 8px 5px; color:var(--muted); font-size:12px; font-weight:650; }
+#bearings-mock .side-meetings { padding:0 0 12px; margin:0; list-style:none; display:grid; gap:2px; }
+#bearings-mock .side-row { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) 48px; align-items:center; border-radius:7px; }
+#bearings-mock .side-row:hover, #bearings-mock .side-row:focus-within { background:var(--sidebar-hover); }
+#bearings-mock .side-row:has([aria-current="page"]) { background:var(--sidebar-selected); }
+#bearings-mock .side-row .side-link { font-size:13px; padding-right:3px; }
+#bearings-mock .side-row .side-link:hover { background:transparent; }
+#bearings-mock .side-row .side-link[aria-current="page"] { background:transparent; }
+#bearings-mock .side-row-title { min-width:0; overflow-wrap:anywhere; }
+#bearings-mock .side-row-actions { display:flex; visibility:hidden; }
+#bearings-mock .side-row:hover .side-row-actions, #bearings-mock .side-row:focus-within .side-row-actions, #bearings-mock .side-row:has([aria-current="page"]) .side-row-actions { visibility:visible; }
+#bearings-mock .side-live-dot { width:6px; height:6px; flex:none; border-radius:50%; background:var(--record-dot); }
+#bearings-mock .side-match { grid-column:1/-1; font-size:12px; padding:3px 6px; margin:0 7px 8px 30px; border-radius:4px; background:var(--search-bg); color:var(--search-fg); overflow-wrap:anywhere; }
+#bearings-mock .side-empty { color:var(--muted); padding:8px; font-size:12px; }
+#bearings-mock .side-footer { margin-top:auto; padding:10px 12px 8px; border-top:1px solid var(--line); display:grid; gap:3px; }
+#bearings-mock .sidebar .side-import { background:var(--sidebar-hover); margin-top:3px; }
+#bearings-mock .side-version { text-align:center; font-size:11px; color:var(--muted); }
+#bearings-mock .side-rail { display:none !important; }
+#bearings-mock .side-destination h2 { font-size:20px; }
+#bearings-mock .side-destination { min-height:280px; }
+#bearings-mock .side-dialog { color:var(--ink); background:var(--chrome); border:1px solid var(--line); border-radius:12px; padding:18px; width:min(386px,calc(100% - 26px)); box-shadow:0 16px 48px #23203c33; }
+#bearings-mock .side-dialog::backdrop { background:var(--modal-overlay); }
+#bearings-mock .side-dialog p { margin:8px 0 12px; overflow-wrap:anywhere; }
+#bearings-mock .side-dialog input:not([type="file"]) { display:block; width:100%; font:inherit; margin:6px 0 12px; padding:7px; border-radius:7px; border:1px solid var(--control-line); background:var(--control); color:var(--ink); }
+#bearings-mock .side-dialog input[type="file"] { max-width:100%; margin:0 0 12px; }
+#bearings-mock .side-dialog .buttons { justify-content:flex-end; }
+#bearings-mock .side-dialog .side-confirm { background:var(--indigo); color:light-dark(#fff,#20263a); border-color:var(--indigo); }
+#bearings-mock .side-dialog .side-confirm[data-danger] { background:light-dark(#a92e48,#ffadbf); color:light-dark(#fff,#36131d); border-color:var(--record-fg); }
+#bearings-mock .sidebar.rail { width:var(--rail-width); }
+#bearings-mock .sidebar.rail .side-expanded, #bearings-mock .sidebar.rail .side-label, #bearings-mock .sidebar.rail .side-version { display:none; }
+#bearings-mock .sidebar.rail .side-rail { display:flex !important; }
+#bearings-mock .sidebar.rail .side-top, #bearings-mock .sidebar.rail .side-navigation, #bearings-mock .sidebar.rail .side-footer { padding-inline:9px; }
+#bearings-mock .sidebar.rail .side-footer { gap:5px; }
+#bearings-mock .sidebar.rail .side-create { margin:5px 0; }
+#bearings-mock .sidebar.rail .side-link { justify-content:center; }
+#bearings-mock .sidebar.rail svg { width:18px; height:18px; }
+#bearings-mock .sidebar.rail .side-brand .logo { width:32px; height:32px; }
+@media (hover:none) {
+  #bearings-mock .side-row-actions { visibility:visible; }
+}
 #bearings-mock h1,#bearings-mock h2,#bearings-mock h3,#bearings-mock p { margin:0; }
 #bearings-mock h1 { font-size:clamp(20px,3vw,26px); line-height:1.15; letter-spacing:-.55px; }
 #bearings-mock h2 { font-size:15px; }
 #bearings-mock h3 { font-size:13px; }
 #bearings-mock .heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; padding:20px 18px 13px; }
 #bearings-mock .project { font-size:12px; color:var(--muted); margin-top:5px; }
-#bearings-mock .record { color:#92283c; font-size:12px; font-weight:600; }
-#bearings-mock .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; background:#bd3850; vertical-align:1px; }
+#bearings-mock .record { color:var(--record-fg); font-size:12px; font-weight:600; }
+#bearings-mock .dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:5px; background:var(--record-dot); vertical-align:1px; }
 #bearings-mock .audio-inputs { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; padding:0 18px 11px; }
-#bearings-mock .compact .audio-inputs { padding:8px 16px; background:#f9f8fc; border-bottom:1px solid var(--line); }
+#bearings-mock .compact .audio-inputs { padding:8px 16px; background:var(--chrome); border-bottom:1px solid var(--line); }
 #bearings-mock .audio-input { display:inline-flex; align-items:center; gap:6px; font-size:12px; }
 #bearings-mock .audio-input strong { font-weight:650; }
 #bearings-mock .audio-state { color:var(--muted); }
-#bearings-mock .audio-input[data-state="Receiving"] .audio-state { color:#286149; }
-#bearings-mock .audio-input[data-state="Unavailable"] .audio-state { color:#92283c; }
-#bearings-mock .input-level { width:26px; height:5px; border-radius:3px; background:#e4e1ec; }
-#bearings-mock .input-level::before { content:""; display:block; width:var(--signal,0%); height:100%; border-radius:inherit; background:#3c805e; }
-#bearings-mock .stop { color:#92283c; }
+#bearings-mock .audio-input[data-state="Receiving"] .audio-state { color:var(--positive); }
+#bearings-mock .audio-input[data-state="Unavailable"] .audio-state { color:var(--record-fg); }
+#bearings-mock .input-level { width:26px; height:5px; border-radius:3px; background:var(--level-track); }
+#bearings-mock .input-level::before { content:""; display:block; width:var(--signal,0%); height:100%; border-radius:inherit; background:var(--level-fill); }
 #bearings-mock .tabs { padding:0 18px; border-bottom:1px solid var(--line); display:flex; gap:14px; }
 #bearings-mock .tabs button { border:0; border-radius:0; padding:8px 0; background:transparent; color:var(--muted); }
 #bearings-mock .tabs button[aria-pressed="true"] { border-bottom:2px solid var(--indigo); color:var(--indigo); font-weight:650; }
 #bearings-mock .live-grid { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); }
 #bearings-mock .transcript { padding:16px 15px 24px 18px; }
+#bearings-mock .transcript-empty { display:grid; justify-items:center; align-content:center; gap:3px; min-height:132px; padding:16px 12px; border-radius:8px; background:linear-gradient(158deg,var(--empty-top),var(--empty-bottom)); color:var(--empty-fg); text-align:center; border:1px solid var(--empty-border); }
+#bearings-mock .transcript-empty h2 { font-size:13px; font-weight:550; }
+#bearings-mock .transcript-empty p { color:var(--empty-muted); font-size:12px; }
+#bearings-mock .transcript-empty-icon { display:grid; place-items:center; width:50px; height:50px; border:1px dashed var(--empty-icon-border); border-radius:50%; color:var(--empty-icon-fg); }
+#bearings-mock .transcript-empty-icon span { display:grid; place-items:center; width:36px; height:36px; border:1px solid var(--empty-icon-border); border-radius:50%; background:var(--empty-icon-bg); }
 #bearings-mock .turn { border-left:2px solid transparent; padding:8px 9px 9px 12px; margin:0 0 5px; }
 #bearings-mock .turn strong { font-size:12px; }
 #bearings-mock time,#bearings-mock .quiet { color:var(--muted); font-size:12px; }
 #bearings-mock .turn time { margin-left:7px; }
 #bearings-mock .turn p { margin-top:3px; }
-#bearings-mock .turn.active { background:#f7f4ff; border-left-color:var(--indigo); border-radius:0 8px 8px 0; }
-#bearings-mock button.phrase { padding:0 2px; border:0; background:#e5ddff; border-radius:3px; color:#382d80; text-align:left; font:inherit; }
-#bearings-mock .helper { padding:16px 14px; border-left:1px solid var(--line); background:#fcfbfe; }
+#bearings-mock .turn.active { background:var(--subtle-accent); border-left-color:var(--indigo); border-radius:0 8px 8px 0; }
+#bearings-mock button.phrase { padding:0 2px; border:0; background:var(--highlight-bg); border-radius:3px; color:var(--highlight-fg); text-align:left; font:inherit; }
+#bearings-mock .helper { padding:16px 14px; border-left:1px solid var(--line); background:var(--helper); }
 #bearings-mock .helper-head { justify-content:space-between; margin-bottom:10px; }
 #bearings-mock .reply { background:var(--lavender); border-radius:10px; padding:13px; }
-#bearings-mock .reply h3 { color:#45368b; margin-bottom:6px; }
+#bearings-mock .reply h3 { color:var(--indigo); margin-bottom:6px; }
 #bearings-mock .answer-text { font-size:15px; line-height:1.48; font-weight:550; margin-bottom:10px; }
 #bearings-mock .scope { font-size:12px; color:var(--muted); margin-top:8px; }
-#bearings-mock button.source { padding:0; background:transparent; border:0; border-radius:0; color:#463687; text-align:left; text-decoration:underline; font-size:12px; }
+#bearings-mock button.source { padding:0; background:transparent; border:0; border-radius:0; color:var(--indigo); text-align:left; text-decoration:underline; font-size:12px; }
 #bearings-mock .reply .buttons { margin-top:12px; font-size:12px; }
 #bearings-mock .open-point { margin-top:12px; padding:10px 1px; border-top:1px solid var(--line); }
 #bearings-mock .open-point p { font-size:13px; margin-top:4px; }
@@ -70,23 +240,26 @@
 #bearings-mock .pane li { margin:7px 0; }
 #bearings-mock .pane h3 { margin:15px 0 5px; }
 #bearings-mock .pane-head { justify-content:space-between; }
-#bearings-mock blockquote { border-left:2px solid var(--indigo); background:#f7f4ff; margin:12px 0; padding:12px; }
-#bearings-mock .compact { max-width:430px; margin:0 auto; background:#f9f8fc; border:1px solid var(--line); border-radius:13px; overflow:hidden; }
+#bearings-mock blockquote { border-left:2px solid var(--indigo); background:var(--subtle-accent); margin:12px 0; padding:12px; }
+#bearings-mock .compact { max-width:430px; margin:0 auto; background:var(--chrome); border:1px solid var(--line); border-radius:13px; overflow:hidden; }
 #bearings-mock .compact-body { padding:12px 16px; }
 #bearings-mock .compact-body>p,#bearings-mock .compact-body>.buttons,#bearings-mock .compact-body>.reply { margin-top:8px; }
 #bearings-mock .compact-meta { justify-content:space-between; }
 #bearings-mock .ready { color:var(--indigo); font-weight:650; }
-@container (max-width:855px) {
-  #bearings-mock .sidebar { display:none; }
-  #bearings-mock .sidebar.reveal { display:block; }
-  #bearings-mock .frame:has(.sidebar.reveal) { display:block; }
-  #bearings-mock .sidebar.reveal { width:auto; }
+@container (max-width:420px) {
+  #bearings-mock .window-title-left [data-side-toggle] { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 }
-@container (max-width:610px) {
+@container (max-width:599px) {
+  #bearings-mock .sidebar.rail { display:none; }
+  #bearings-mock .frame { grid-template-columns:minmax(0,1fr); }
+  #bearings-mock .sidebar:not(.rail) { width:auto; min-height:0; border-right:0; border-bottom:1px solid var(--line); }
+}
+@container sidebar-meeting (max-width:610px) {
   #bearings-mock .live-grid { display:flex; flex-direction:column; }
   #bearings-mock .transcript { display:contents; }
+  #bearings-mock .transcript-empty { margin:12px 12px 4px; }
   #bearings-mock .turn { margin:4px 12px; }
-  #bearings-mock .helper { margin:0 12px; padding:9px 0 12px; border:0; background:white; }
+  #bearings-mock .helper { margin:0 12px; padding:9px 0 12px; border:0; background:var(--canvas); }
   #bearings-mock .turn[data-turn="3"],#bearings-mock .turn[data-turn="4"] { order:1; }
   #bearings-mock .live-grid[data-anchor="4"] .helper { order:2; }
 }
@@ -96,7 +269,7 @@
   <div class="demo">
     <label for="bearings-scenes">Fictional preview</label>
     <select id="bearings-scenes">
-      <option value="answered">Timing reply</option><option value="empty">Quiet call</option>
+      <option value="idle">Ready to record</option><option value="answered">Timing reply</option><option value="empty">Quiet call · no transcript</option>
       <option value="listening">Listening</option><option value="checking">Checking the brief</option>
       <option value="missing">Material needed</option><option value="incomplete">Owner unclear</option>
       <option value="failure">Search unavailable</option><option value="system">System audio unavailable</option>
@@ -109,26 +282,114 @@
       <option value="microphone-unavailable">Microphone unavailable</option>
     </select>
     <button type="button" data-action="receive">Play next question</button>
+    <label for="bearings-appearance">Appearance</label>
+    <select id="bearings-appearance">
+      <option value="system">System</option>
+      <option value="light">Light</option>
+      <option value="dark">Dark</option>
+    </select>
   </div>
   <section class="window" aria-label="Bearings live workspace">
     <header class="titlebar">
-      <div class="row"><span class="lights" aria-hidden="true"><span></span><span></span><span></span></span><img class="logo" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0IgogICAgIHJvbGU9ImltZyIgYXJpYS1sYWJlbGxlZGJ5PSJtYXJrLXRpdGxlIiBmaWxsPSJjdXJyZW50Q29sb3IiPgogIDx0aXRsZSBpZD0ibWFyay10aXRsZSI+UGljayB1cCB0aGUgdGhyZWFkPC90aXRsZT4KICA8cGF0aCBkPSIKICAgIE01IDI1CiAgICBDNSAxNCAxMyA4IDI3IDgKICAgIHY4CiAgICBjLTcgMCAtMTEgMyAtMTIgOAogICAgaDcKICAgIGM1IDAgOCAyIDEyIDYKICAgIGwzIDMKICAgIHYtMTAKICAgIGgxNQogICAgYzQgMCA3IDMgNyA3CiAgICB2OQogICAgYzAgMTEgLTggMTcgLTIyIDE3CiAgICB2LTgKICAgIGM3IDAgMTEgLTMgMTIgLTgKICAgIGgtNwogICAgYy01IDAgLTggLTIgLTEyIC02CiAgICBsLTMgLTMKICAgIHYxMAogICAgSDEyCiAgICBjLTQgMCAtNyAtMyAtNyAtNwogICAgWiIvPgo8L3N2Zz4K"><span class="brand">Bearings</span></div>
-      <div class="row"><button type="button" data-action="sidebar" aria-expanded="false"><i data-lucide="panel-left" aria-hidden="true"></i> Calls</button><button type="button" data-action="compact"><i data-lucide="minimize-2" aria-hidden="true"></i> Compact</button></div>
+      <div class="row window-title-left"><span class="lights" aria-hidden="true"><span></span><span></span><span></span></span><button type="button" data-action="sidebar" aria-controls="bearings-sidebar" aria-expanded="true"><i data-lucide="panel-left" aria-hidden="true"></i> <span data-side-toggle>Hide sidebar</span></button><img class="logo" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0IgogICAgIHJvbGU9ImltZyIgYXJpYS1sYWJlbGxlZGJ5PSJtYXJrLXRpdGxlIiBmaWxsPSJjdXJyZW50Q29sb3IiPgogIDx0aXRsZSBpZD0ibWFyay10aXRsZSI+UGljayB1cCB0aGUgdGhyZWFkPC90aXRsZT4KICA8cGF0aCBkPSIKICAgIE01IDI1CiAgICBDNSAxNCAxMyA4IDI3IDgKICAgIHY4CiAgICBjLTcgMCAtMTEgMyAtMTIgOAogICAgaDcKICAgIGM1IDAgOCAyIDEyIDYKICAgIGwzIDMKICAgIHYtMTAKICAgIGgxNQogICAgYzQgMCA3IDMgNyA3CiAgICB2OQogICAgYzAgMTEgLTggMTcgLTIyIDE3CiAgICB2LTgKICAgIGM3IDAgMTEgLTMgMTIgLTgKICAgIGgtNwogICAgYy01IDAgLTggLTIgLTEyIC02CiAgICBsLTMgLTMKICAgIHYxMAogICAgSDEyCiAgICBjLTQgMCAtNyAtMyAtNyAtNwogICAgWiIvPgo8L3N2Zz4K"><span class="brand">Bearings</span></div>
+      <button type="button" data-action="compact"><i data-lucide="minimize-2" aria-hidden="true"></i> Compact</button>
     </header>
     <div class="frame">
-      <aside class="sidebar" aria-label="Calls"><h2>Calls</h2><p class="current" aria-current="page">Pilot kickoff</p><p>Rollout planning</p><p>Operations sync</p></aside>
+      <aside class="sidebar" id="bearings-sidebar" aria-label="Bearings sidebar">
+        <div class="side-top">
+          <button class="side-brand" type="button" data-side-action="about" aria-label="About Bearings" data-tooltip="About Bearings"><img class="logo" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0IgogICAgIHJvbGU9ImltZyIgYXJpYS1sYWJlbGxlZGJ5PSJtYXJrLXRpdGxlIiBmaWxsPSJjdXJyZW50Q29sb3IiPgogIDx0aXRsZSBpZD0ibWFyay10aXRsZSI+UGljayB1cCB0aGUgdGhyZWFkPC90aXRsZT4KICA8cGF0aCBkPSIKICAgIE01IDI1CiAgICBDNSAxNCAxMyA4IDI3IDgKICAgIHY4CiAgICBjLTcgMCAtMTEgMyAtMTIgOAogICAgaDcKICAgIGM1IDAgOCAyIDEyIDYKICAgIGwzIDMKICAgIHYtMTAKICAgIGgxNQogICAgYzQgMCA3IDMgNyA3CiAgICB2OQogICAgYzAgMTEgLTggMTcgLTIyIDE3CiAgICB2LTgKICAgIGM3IDAgMTEgLTMgMTIgLTgKICAgIGgtNwogICAgYy01IDAgLTggLTIgLTEyIC02CiAgICBsLTMgLTMKICAgIHYxMAogICAgSDEyCiAgICBjLTQgMCAtNyAtMyAtNyAtNwogICAgWiIvPgo8L3N2Zz4K"><span class="side-label">Bearings</span></button>
+          <div class="side-search side-expanded">
+            <i data-lucide="search" aria-hidden="true"></i><input type="search" aria-label="Search meeting content" placeholder="Search meeting content…">
+            <button class="side-icon" type="button" data-side-action="clear" aria-label="Clear search" hidden><i data-lucide="x" aria-hidden="true"></i></button>
+          </div>
+        </div>
+        <nav class="side-navigation" aria-label="Meetings">
+          <button class="side-link" type="button" data-side-action="home" aria-label="Home" data-tooltip="Home"><i data-lucide="house" aria-hidden="true"></i><span class="side-label">Home</span></button>
+          <button class="side-link side-rail" type="button" data-side-action="expand" aria-label="Meeting Notes" data-tooltip="Meeting Notes"><i data-lucide="square-pen" aria-hidden="true"></i></button>
+          <div class="side-create">
+            <button class="side-link side-new side-expanded" type="button" data-side-action="new"><i data-lucide="plus" aria-hidden="true"></i> New Meeting</button>
+            <button class="side-link side-rail side-new" type="button" data-side-action="new" aria-label="New Meeting" data-tooltip="New Meeting"><i data-lucide="plus" aria-hidden="true"></i></button>
+
+          </div>
+          <div class="side-expanded">
+            <h2 class="side-heading"><i data-lucide="square-pen" aria-hidden="true"></i> Meeting Notes</h2>
+            <section class="side-section" data-side-section="recent" aria-labelledby="bearings-side-recent">
+              <h3 id="bearings-side-recent">Recent</h3>
+              <ul class="side-meetings">
+                <li class="side-row" data-side-meeting="pilot">
+                  <button class="side-link" type="button" data-side-action="open" aria-current="page"><i data-lucide="file-text" aria-hidden="true"></i><span class="side-row-title">Pilot kickoff</span><span class="side-live-dot" aria-label="Recording" data-side-live></span></button>
+                  <span class="side-row-actions">
+                    <button class="side-icon" type="button" data-side-action="rename" aria-label="Rename Pilot kickoff" data-tooltip="Rename"><i data-lucide="pencil" aria-hidden="true"></i></button>
+                    <button class="side-icon side-delete" type="button" data-side-action="delete" aria-label="Delete Pilot kickoff" data-tooltip="Delete"><i data-lucide="trash-2" aria-hidden="true"></i></button>
+                  </span>
+                  <p class="side-match" hidden>The two-week pilot begins when we receive the sample export.</p>
+                </li>
+                <li class="side-row" data-side-meeting="rollout">
+                  <button class="side-link" type="button" data-side-action="open" ><i data-lucide="file-text" aria-hidden="true"></i><span class="side-row-title">Rollout planning</span></button>
+                  <span class="side-row-actions">
+                    <button class="side-icon" type="button" data-side-action="rename" aria-label="Rename Rollout planning" data-tooltip="Rename"><i data-lucide="pencil" aria-hidden="true"></i></button>
+                    <button class="side-icon side-delete" type="button" data-side-action="delete" aria-label="Delete Rollout planning" data-tooltip="Delete"><i data-lucide="trash-2" aria-hidden="true"></i></button>
+                  </span>
+                  <p class="side-match" hidden>The support team will review the rollout timeline on Monday.</p>
+                </li>
+                <li class="side-row" data-side-meeting="operations">
+                  <button class="side-link" type="button" data-side-action="open" ><i data-lucide="file-text" aria-hidden="true"></i><span class="side-row-title">Operations sync</span></button>
+                  <span class="side-row-actions">
+                    <button class="side-icon" type="button" data-side-action="rename" aria-label="Rename Operations sync" data-tooltip="Rename"><i data-lucide="pencil" aria-hidden="true"></i></button>
+                    <button class="side-icon side-delete" type="button" data-side-action="delete" aria-label="Delete Operations sync" data-tooltip="Delete"><i data-lucide="trash-2" aria-hidden="true"></i></button>
+                  </span>
+                  <p class="side-match" hidden>Operations will send the sample export.</p>
+                </li>
+              </ul>
+            </section>
+            <section class="side-section" data-side-section="earlier" aria-labelledby="bearings-side-earlier">
+              <h3 id="bearings-side-earlier">Earlier</h3>
+              <ul class="side-meetings">
+                <li class="side-row" data-side-meeting="design">
+                  <button class="side-link" type="button" data-side-action="open" ><i data-lucide="file-text" aria-hidden="true"></i><span class="side-row-title">Design review</span></button>
+                  <span class="side-row-actions">
+                    <button class="side-icon" type="button" data-side-action="rename" aria-label="Rename Design review" data-tooltip="Rename"><i data-lucide="pencil" aria-hidden="true"></i></button>
+                    <button class="side-icon side-delete" type="button" data-side-action="delete" aria-label="Delete Design review" data-tooltip="Delete"><i data-lucide="trash-2" aria-hidden="true"></i></button>
+                  </span>
+                  <p class="side-match" hidden>The onboarding walkthrough is ready for the next review.</p>
+                </li>
+                <li class="side-row" data-side-meeting="field">
+                  <button class="side-link" type="button" data-side-action="open" ><i data-lucide="file-text" aria-hidden="true"></i><span class="side-row-title">Field team check-in</span></button>
+                  <span class="side-row-actions">
+                    <button class="side-icon" type="button" data-side-action="rename" aria-label="Rename Field team check-in" data-tooltip="Rename"><i data-lucide="pencil" aria-hidden="true"></i></button>
+                    <button class="side-icon side-delete" type="button" data-side-action="delete" aria-label="Delete Field team check-in" data-tooltip="Delete"><i data-lucide="trash-2" aria-hidden="true"></i></button>
+                  </span>
+                  <p class="side-match" hidden>Maya will share the field list with the team.</p>
+                </li>
+              </ul>
+            </section>
+            <p class="side-empty" role="status" hidden></p>
+          </div>
+        </nav>
+        <footer class="side-footer">
+          <button class="side-link side-import" type="button" data-side-action="import" aria-label="Import Audio" data-tooltip="Import Audio"><i data-lucide="upload" aria-hidden="true"></i><span class="side-label">Import Audio</span></button>
+          <button class="side-link" type="button" data-side-action="settings" aria-label="Settings" data-tooltip="Settings"><i data-lucide="settings" aria-hidden="true"></i><span class="side-label">Settings</span></button>
+          <button class="side-link" type="button" data-side-action="feedback" aria-label="Send Feedback" data-tooltip="Send Feedback"><i data-lucide="messages-square" aria-hidden="true"></i><span class="side-label">Send Feedback</span></button>
+          <div class="side-version">v0.5.0</div>
+        </footer>
+      </aside>
       <main>
-        <header class="heading">
-          <div><h1>Pilot kickoff</h1><p class="project">Northstar pilot · <button class="source" type="button" data-action="materials">1 linked material</button></p></div>
-          <div class="buttons"><span class="record"><span class="dot"></span><span data-record>Recording · 12:19</span></span><button class="stop" type="button" data-action="stop"><i data-lucide="square" aria-hidden="true"></i> Stop recording</button></div>
+        <header class="heading" data-live-chrome>
+          <div><h1 data-live-title>Pilot kickoff</h1><p class="project">Northstar pilot · <button class="source" type="button" data-action="materials">1 linked material</button></p></div>
+          <div class="buttons" data-recording-header><span class="record"><span class="dot"></span><span data-active-recording>Recording</span></span><button type="button" data-action="capture-pause"><span data-pause-icon><i data-lucide="pause" aria-hidden="true"></i></span><span data-resume-icon hidden><i data-lucide="play" aria-hidden="true"></i></span> <span data-capture-pause-label>Pause recording</span></button></div>
         </header>
-        <div class="audio-inputs" role="group" aria-label="Audio inputs">
+        <div class="audio-inputs" role="group" aria-label="Audio inputs" data-live-chrome>
           <span class="audio-input" data-input="microphone"><strong>Microphone</strong><span class="input-level" aria-hidden="true"></span><span class="audio-state" aria-live="polite"></span></span>
           <span class="audio-input" data-input="system"><strong>System audio</strong><span class="input-level" aria-hidden="true"></span><span class="audio-state" aria-live="polite"></span></span>
         </div>
-        <nav class="tabs" aria-label="Meeting views"><button type="button" data-action="transcript" aria-pressed="true">Transcript</button><button type="button" data-action="notes" aria-pressed="false">Notes</button><button type="button" data-action="recap" aria-pressed="false">Catch me up</button></nav>
+        <nav class="tabs" aria-label="Meeting views" data-live-chrome><button type="button" data-action="transcript" aria-pressed="true">Transcript</button><button type="button" data-action="notes" aria-pressed="false">Notes</button><button type="button" data-action="recap" aria-pressed="false">Catch me up</button></nav>
         <div class="live-grid" data-pane="transcript" data-anchor="2">
           <div class="transcript" aria-label="Live transcript">
+            <section class="transcript-empty" data-transcript-empty aria-labelledby="bearings-transcript-empty-title" hidden>
+              <div class="transcript-empty-icon" aria-hidden="true"><span><i data-lucide="file-text"></i></span></div>
+              <h2 id="bearings-transcript-empty-title">No transcript yet</h2>
+              <p>The words appear here once the recording has been transcribed.</p>
+            </section>
             <article class="turn" data-turn="1"><strong>Maya</strong><time>12:04</time><p>I’ve got the pilot brief open.</p></article>
             <article class="turn active" data-turn="2"><strong>Maya</strong><time>12:11</time><p>The pilot runs for two weeks. <button class="phrase" type="button" data-action="timing">Is that from kickoff, or from when we receive the sample export?</button></p></article>
             <article class="turn" data-turn="3"><strong>You</strong><time>12:19</time><p>Let’s use the date we receive the export. I’ll send Maya the field list.</p></article>
@@ -166,9 +427,35 @@
           <p class="quiet" data-material-empty hidden>No material linked to this call.</p>
           <button type="button" data-action="link"><i data-lucide="link" aria-hidden="true"></i> <span>Link sample brief</span></button>
         </section>
+        <section class="pane side-destination" data-pane="sidebar-detail" hidden>
+          <div class="row pane-head"><h2 data-side-detail-title></h2><button type="button" data-side-action="return">Back to call</button></div>
+          <p data-side-detail-copy></p>
+
+        </section>
+        <div class="recording-dock" role="group" aria-label="Recording controls">
+          <div class="recording-pill" data-phase="idle">
+            <button class="recording-primary" type="button" data-action="capture" aria-label="Start recording" data-tooltip="Start recording">
+              <span data-capture-icon="idle" aria-hidden="true"><i data-lucide="mic" aria-hidden="true"></i></span>
+              <span data-capture-icon="stop" aria-hidden="true"><i data-lucide="square" aria-hidden="true"></i></span>
+            </button>
+            <div class="recording-details" aria-hidden="true">
+              <div class="recording-wave" aria-hidden="true"></div>
+              <span class="recording-elapsed" aria-label="Elapsed recording time" data-elapsed>0:00</span>
+            </div>
+          </div>
+        </div>
       </main>
     </div>
   </section>
+  <dialog class="side-dialog" aria-labelledby="bearings-side-dialog-title">
+    <form>
+      <h2 id="bearings-side-dialog-title"></h2>
+      <p data-side-dialog-text></p>
+      <label data-side-rename hidden>Meeting title<input name="title" maxlength="100"></label>
+      <label data-side-file hidden>Audio file <input type="file" name="audio" accept="audio/*"></label>
+      <div class="buttons"><button type="button" data-side-action="dismiss">Cancel</button><button type="button" class="side-confirm"></button></div>
+    </form>
+  </dialog>
   <section class="compact" aria-label="Bearings compact helper" hidden>
     <header class="titlebar"><div class="row"><img class="logo" alt="" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDY0IDY0IgogICAgIHJvbGU9ImltZyIgYXJpYS1sYWJlbGxlZGJ5PSJtYXJrLXRpdGxlIiBmaWxsPSJjdXJyZW50Q29sb3IiPgogIDx0aXRsZSBpZD0ibWFyay10aXRsZSI+UGljayB1cCB0aGUgdGhyZWFkPC90aXRsZT4KICA8cGF0aCBkPSIKICAgIE01IDI1CiAgICBDNSAxNCAxMyA4IDI3IDgKICAgIHY4CiAgICBjLTcgMCAtMTEgMyAtMTIgOAogICAgaDcKICAgIGM1IDAgOCAyIDEyIDYKICAgIGwzIDMKICAgIHYtMTAKICAgIGgxNQogICAgYzQgMCA3IDMgNyA3CiAgICB2OQogICAgYzAgMTEgLTggMTcgLTIyIDE3CiAgICB2LTgKICAgIGM3IDAgMTEgLTMgMTIgLTgKICAgIGgtNwogICAgYy01IDAgLTggLTIgLTEyIC02CiAgICBsLTMgLTMKICAgIHYxMAogICAgSDEyCiAgICBjLTQgMCAtNyAtMyAtNyAtNwogICAgWiIvPgo8L3N2Zz4K"><span class="record"><span class="dot"></span><span data-record>Recording · 12:19</span></span></div><button type="button" data-action="collapse" aria-expanded="true">Collapse</button></header>
     <div class="audio-inputs" role="group" aria-label="Audio inputs">
@@ -208,6 +495,7 @@
     }
   };
   const states = {
+    idle: ['No suggestions yet', ''],
     empty: ['No suggestions yet', ''],
     listening: ['Listening', 'Following the conversation.'],
     checking: ['Checking the pilot brief…', ''],
@@ -224,31 +512,254 @@
     'microphone-unavailable': [null, 76]
   };
   const state = {
-    audio:'system',
-    scene:'answered', active:'timing', queued:false, pinned:null, paused:false,
+    audio:'quiet', capturePaused:false, elapsedMs:0, captureStartedAt:performance.now(),
+    scene:'idle', active:null, queued:false, pinned:null, paused:false,
     saved:new Set(), view:'meeting', pane:'transcript', revealed:false, collapsed:false,
-    recording:true, linked:true, heardOwner:false, ownerAvailable:false, nav:null, returnView:'meeting',
+    recording:false, linked:true, heardOwner:false, ownerAvailable:false, nav:null, returnView:'meeting',
     returnPane:'transcript', source:'timing'
   };
   const select = one('#bearings-scenes');
   const audioSelect = one('#bearings-audio');
+  const appearanceSelect = one('#bearings-appearance');
+  const systemDark = matchMedia('(prefers-color-scheme: dark)');
+
+  function applyAppearance() {
+    const choice = appearanceSelect.value;
+    root.dataset.theme = choice === 'system' ? (systemDark.matches ? 'dark' : 'light') : choice;
+  }
+
+  appearanceSelect.addEventListener('change', applyAppearance);
+  systemDark.addEventListener('change', applyAppearance);
+  applyAppearance();
   let timer;
   let returnFocus;
   const selectedReply = () => reply[state.active];
-  const hasTranscript = () => state.scene !== 'empty' && state.scene !== 'system';
+  const hasTranscript = () => !['idle', 'empty', 'system'].includes(state.scene);
   const hasAgreement = () => ['answered', 'incomplete'].includes(state.scene);
   const show = (selector, visible) => each(selector, element => { element.hidden = !visible; });
   const setText = (selector, value) => each(selector, element => { write(element, value); });
+
+  const sideSearch = one('.side-search input');
+  const sideDialog = one('.side-dialog');
+  const sideForm = sideDialog.querySelector('form');
+  const sideTitleInput = sideForm.elements.namedItem('title');
+  const sideFile = sideForm.elements.namedItem('audio');
+  let sidePage = 'pilot';
+  let newMeetingReturnPane = 'transcript';
+  let sideTask;
+  let sideFocus;
+
+  function filterMeetings() {
+    const query = sideSearch.value.trim().toLowerCase();
+    let visible = 0;
+    each('[data-side-meeting]', row => {
+      const title = row.querySelector('.side-row-title').textContent;
+      const match = row.querySelector('.side-match');
+      const transcriptMatch = Boolean(query && match.textContent.toLowerCase().includes(query));
+      row.hidden = row.hasAttribute('data-removed') || !(title.toLowerCase().includes(query) || transcriptMatch);
+      match.hidden = !transcriptMatch;
+      if (!row.hidden) visible++;
+      row.querySelector('[data-side-action="rename"]').setAttribute('aria-label', 'Rename ' + title);
+      row.querySelector('[data-side-action="delete"]').setAttribute('aria-label', 'Delete ' + title);
+    });
+    each('[data-side-section]', section => {
+      section.hidden = !section.querySelector('[data-side-meeting]:not([hidden])');
+    });
+    show('.side-empty', visible === 0);
+    setText('.side-empty', visible === 0 ? (query ? 'No matching meetings.' : 'No meetings yet.') : '');
+    show('[data-side-action="clear"]', Boolean(sideSearch.value));
+  }
+
+  function renderSidebar() {
+    const width = one('.window').clientWidth;
+    const expanded = state.nav ?? width >= 860;
+    one('.sidebar').classList.toggle('rail', !expanded);
+    one('[data-action="sidebar"]').setAttribute('aria-expanded', expanded);
+    setText('[data-side-toggle]', expanded ? 'Hide sidebar' : 'Show sidebar');
+    const inCall = state.pane !== 'sidebar-detail';
+    show('[data-live-chrome]', inCall);
+    show('[data-side-live]', state.recording);
+    one('[data-side-meeting="pilot"] [data-side-action="delete"]').disabled = state.recording;
+    const inNewMeeting = !inCall && sidePage === 'new';
+    if (inNewMeeting) {
+      setText('[data-side-detail-copy]', state.recording ? 'A recording is already in progress.' : 'Select the microphone when you’re ready to record.');
+    }
+    each('.sidebar [data-side-action="open"], .sidebar [data-side-action="new"], .sidebar [data-side-action="home"], .sidebar [data-side-action="settings"], .sidebar [data-side-action="feedback"]', button => {
+      const row = button.closest('[data-side-meeting]');
+      const id = row?.dataset.sideMeeting || button.dataset.sideAction;
+      if (id === (inCall ? 'pilot' : sidePage)) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+    });
+    filterMeetings();
+  }
+
+  function openSidePage(page, row) {
+    if (page === 'pilot') {
+      state.pane = 'transcript';
+      if (one('.window').clientWidth < 600) state.nav = false;
+      return;
+    }
+    const pages = {
+      new: ['New Meeting', ''],
+      home: ['Home', 'Start a recording or choose a meeting from Meeting Notes.'],
+      settings: ['Settings', 'Recording devices, transcription, and model preferences.'],
+      feedback: ['Send Feedback', 'Share feedback about Bearings.']
+    };
+    const [title, copy] = row
+      ? [row.querySelector('.side-row-title').textContent, row.querySelector('.side-match').textContent]
+      : pages[page];
+    sidePage = page;
+    setText('[data-side-detail-title]', title);
+    setText('[data-side-detail-copy]', copy);
+    state.pane = 'sidebar-detail';
+    if (one('.window').clientWidth < 600) state.nav = false;
+  }
+
+  function openSideDialog(kind, row, trigger) {
+    sideForm.reset();
+    const meeting = row?.querySelector('.side-row-title').textContent;
+    const dialogs = {
+      about: ['About Bearings', 'Bearings · v0.5.0', 'Done'],
+      import: ['Import Audio', 'Choose an audio file to transcribe into a meeting.', 'Import'],
+      rename: ['Edit Meeting Title', '', 'Save'],
+      delete: ['Delete meeting?', 'Delete “' + meeting + '” from Meeting Notes?', 'Delete']
+    };
+    const [title, message, action] = dialogs[kind];
+    sideTask = {kind, row};
+    sideFocus = trigger;
+    setText('#bearings-side-dialog-title', title);
+    setText('[data-side-dialog-text]', message);
+    show('[data-side-dialog-text]', Boolean(message));
+    show('[data-side-action="dismiss"]', kind !== 'about');
+    show('[data-side-rename]', kind === 'rename');
+    show('[data-side-file]', kind === 'import');
+    sideTitleInput.required = kind === 'rename';
+    sideTitleInput.value = meeting || '';
+    sideFile.required = kind === 'import';
+    const confirm = one('.side-confirm');
+    confirm.toggleAttribute('data-danger', kind === 'delete');
+    write(confirm, action);
+    sideDialog.showModal();
+    if (kind === 'delete') one('[data-side-action="dismiss"]').focus();
+  }
+
+  sideSearch.addEventListener('input', filterMeetings);
+  sideSearch.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !sideSearch.value) return;
+    sideSearch.value = '';
+    filterMeetings();
+  });
+  sideDialog.addEventListener('close', () => {
+    const fallback = one('.sidebar [data-side-action="home"]');
+    const focus = sideFocus?.getClientRects().length ? sideFocus : fallback;
+    focus?.focus({preventScroll:true});
+  });
+  function confirmSideDialog() {
+    if (!sideForm.reportValidity()) return;
+    const {kind, row} = sideTask;
+    if (kind === 'rename') {
+      const title = sideTitleInput.value.trim();
+      if (!title) { sideTitleInput.value = ''; sideTitleInput.reportValidity(); return; }
+      write(row.querySelector('.side-row-title'), title);
+      if (row.dataset.sideMeeting === 'pilot') setText('[data-live-title]', title);
+      if (state.pane === 'sidebar-detail' && sidePage === row.dataset.sideMeeting) setText('[data-side-detail-title]', title);
+    }
+    if (kind === 'delete') {
+      row.setAttribute('data-removed', '');
+      if (sidePage === row.dataset.sideMeeting) openSidePage('home');
+    }
+    render();
+    sideDialog.close();
+  }
+  one('.side-confirm').addEventListener('click', confirmSideDialog);
+  sideTitleInput.addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    confirmSideDialog();
+  });
+
+  const sideActions = {
+    open(button) {
+      const row = button.closest('[data-side-meeting]');
+      openSidePage(row.dataset.sideMeeting, row);
+    },
+    home() { openSidePage('home'); },
+    new() {
+      if (state.pane !== 'sidebar-detail') newMeetingReturnPane = state.pane;
+      openSidePage('new');
+    },
+    settings() { openSidePage('settings'); },
+    feedback() { openSidePage('feedback'); },
+    return() {
+      if (sidePage === 'new') state.pane = newMeetingReturnPane;
+      else openSidePage('pilot');
+      newMeetingReturnPane = 'transcript';
+    },
+    expand() { state.nav = true; },
+    clear() { sideSearch.value = ''; sideSearch.focus(); },
+    dismiss() { sideDialog.close(); }
+  };
+  root.addEventListener('click', event => {
+    const button = event.target.closest('button[data-side-action]');
+    if (!button || !root.contains(button)) return;
+    const action = button.dataset.sideAction;
+    const handler = sideActions[action];
+    if (!handler) {
+      openSideDialog(action, button.closest('[data-side-meeting]'), button);
+      return;
+    }
+    handler(button);
+    render();
+    if (action === 'expand') sideSearch.focus();
+    if (action === 'return' || (action === 'open' && state.pane === 'transcript' && !button.getClientRects().length)) {
+      one('[data-action="sidebar"]').focus();
+    }
+    if (['open', 'home', 'new', 'settings', 'feedback'].includes(action) && state.pane === 'sidebar-detail') {
+      one('[data-side-action="return"]').focus({preventScroll:true});
+    }
+  });
+
+  const recordingPill = one('.recording-pill');
+  const recordingDetails = one('.recording-details');
+  const waveform = one('.recording-wave');
+  const captureButton = one('[data-action="capture"]');
+  const bars = [8,12,14,18,23,25,29,31,26,24,29,25,27,30,29,26,29,31,27,26,25,30,32,29,25,29,27,30,29,28,28,29,25,24,23,25,28,25,23,28,26,24,23,25,28,25,24,26,29,27,24,23,25,26,31,27,25,24,27,25,23,22,23,21,19,16,14,13,11,9,7,6];
+  waveform.append(...bars.map(height => {
+    const bar = document.createElement('span');
+    bar.style.setProperty('--bar', height + 'px');
+    return bar;
+  }));
+
+  function updateRecordingTime() {
+    const runningMs = state.recording && !state.capturePaused ? performance.now() - state.captureStartedAt : 0;
+    const seconds = Math.floor((state.elapsedMs + runningMs) / 1000);
+    const time = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    setText('[data-elapsed]', time);
+    const status = state.recording ? (state.capturePaused ? 'Recording paused' : 'Recording') + ' · ' + time : 'Recording ended';
+    setText('[data-record]', status);
+  }
+
+  function renderRecordingPill() {
+    const phase = state.recording ? (state.capturePaused ? 'paused' : 'recording') : 'idle';
+    const label = state.recording ? 'Stop recording' : 'Start recording';
+    recordingPill.dataset.phase = phase;
+    captureButton.setAttribute('aria-label', label);
+    captureButton.setAttribute('data-tooltip', label);
+    recordingDetails.setAttribute('aria-hidden', phase === 'idle');
+    updateRecordingTime();
+  }
 
   function renderAudioInputs() {
     const [microphone, system] = audioProfiles[state.audio];
     each('[data-input]', input => {
       const level = input.dataset.input === 'microphone' ? microphone : system;
-      const label = !state.recording ? 'Off' : level === null ? 'Unavailable' : level > 0 ? 'Receiving' : 'Quiet';
+      const label = !state.recording ? 'Off' : level === null ? 'Unavailable' : state.capturePaused ? 'Paused' : level > 0 ? 'Receiving' : 'Quiet';
       input.dataset.state = label;
-      input.style.setProperty('--signal', (state.recording ? level ?? 0 : 0) + '%');
+      input.style.setProperty('--signal', (label === 'Receiving' ? level : 0) + '%');
       write(input.querySelector('.audio-state'), label);
     });
+    const signal = Math.max(microphone ?? 0, system ?? 0);
+    waveform.style.setProperty('--gain', state.capturePaused ? 0.55 : Math.max(0.1, signal / 76));
     audioSelect.value = state.audio;
     audioSelect.disabled = !state.recording;
   }
@@ -262,11 +773,8 @@
     show('.compact-body', !state.collapsed);
     each('[data-pane]', el => { el.hidden = el.dataset.pane !== state.pane; });
     each('.tabs button', el => { el.setAttribute('aria-pressed', el.dataset.action === state.pane); });
-    const sidebar = one('.sidebar');
-    sidebar.hidden = state.nav === false;
-    sidebar.classList.toggle('reveal', state.nav === true);
-    const sidebarToggle = one('[data-action="sidebar"]');
-    sidebarToggle.setAttribute('aria-expanded', sidebar.getClientRects().length > 0);
+    renderSidebar();
+    show('[data-transcript-empty]', !hasTranscript());
     show('[data-turn="1"]', hasTranscript());
     show('[data-turn="2"]', hasTranscript() && state.scene !== 'listening');
     show('[data-turn="3"]', hasAgreement());
@@ -288,14 +796,18 @@
     show('[data-material-empty]', !state.linked);
     show('[data-action="link"]', !state.linked);
 
-    setText('[data-record]', state.recording ? 'Recording · ' + (state.heardOwner ? '12:23' : (hasAgreement() ? '12:19' : '12:11')) : 'Recording ended');
-    one('[data-action="stop"]').disabled = !state.recording;
+    renderRecordingPill();
+    show('[data-recording-header]', state.recording);
+    setText('[data-active-recording]', state.capturePaused ? 'Recording paused' : 'Recording');
+    show('[data-pause-icon]', !state.capturePaused);
+    show('[data-resume-icon]', state.capturePaused);
+    setText('[data-capture-pause-label]', state.capturePaused ? 'Resume recording' : 'Pause recording');
     each('[data-action="pause"]', el => {
       write(el, state.paused ? 'Resume suggestions' : 'Pause suggestions');
       el.setAttribute('aria-pressed', state.paused);
       el.disabled = !state.recording;
     });
-    one('[data-action="receive"]').disabled = !state.recording || state.heardOwner || !hasAgreement();
+    one('[data-action="receive"]').disabled = !state.recording || state.capturePaused || state.heardOwner || !hasAgreement();
 
     show('[data-reply]', Boolean(answer) || Boolean(status));
     setText('[data-reply-title]', answer ? (state.active === 'owner' ? 'What the brief says' : 'Suggested reply') : (status?.[0] || ''));
@@ -351,7 +863,7 @@
   function useScene(scene) {
     clearTimeout(timer);
     state.scene = scene;
-    if (scene === 'empty') state.audio = 'quiet';
+    if (scene === 'empty' || scene === 'idle') state.audio = 'quiet';
     else if (scene === 'system') state.audio = 'system-unavailable';
     else state.audio = 'system';
     state.active = scene === 'answered' ? 'timing' : scene === 'incomplete' ? 'owner' : null;
@@ -361,7 +873,10 @@
     state.queued = false;
     state.paused = false;
     state.pinned = null;
-    state.recording = true;
+    state.recording = scene !== 'idle';
+    state.capturePaused = false;
+    state.elapsedMs = (scene === 'empty' || scene === 'idle' ? 0 : scene === 'incomplete' ? 743 : scene === 'answered' ? 739 : 731) * 1000;
+    state.captureStartedAt = performance.now();
     state.saved.clear();
     one('[data-saved-list]').replaceChildren();
     state.revealed = false;
@@ -369,14 +884,16 @@
     if (scene === 'checking') {
       timer = setTimeout(() => {
         if (state.paused || !state.recording || state.scene !== 'checking') return;
-        useScene('answered');
+        state.scene = 'answered';
+        state.active = 'timing';
         select.value = 'answered';
+        render();
       }, 3200);
     }
   }
 
   const actions = {
-    sidebar() { state.nav = !one('.sidebar').getClientRects().length; },
+    sidebar() { state.nav = one('.sidebar').classList.contains('rail'); },
     compact() { state.view = 'compact'; },
     meeting() { state.view = 'meeting'; },
     transcript() { state.pane = 'transcript'; },
@@ -421,7 +938,28 @@
         select.value = 'listening';
       }
     },
-    stop() { state.recording = false; clearTimeout(timer); if (state.scene === 'checking') state.scene = 'listening'; },
+    capture() {
+      if (!state.recording) {
+        one('[data-side-meeting="pilot"]').removeAttribute('data-removed');
+        openSidePage('pilot');
+        select.value = 'empty';
+        useScene('empty');
+        return;
+      }
+      if (!state.capturePaused) state.elapsedMs += performance.now() - state.captureStartedAt;
+      state.recording = false;
+      state.capturePaused = false;
+      clearTimeout(timer);
+      select.value = 'idle';
+      if (state.scene === 'checking') state.scene = 'listening';
+    },
+    'capture-pause'() {
+      if (!state.recording) return;
+      const now = performance.now();
+      if (!state.capturePaused) state.elapsedMs += now - state.captureStartedAt;
+      state.capturePaused = !state.capturePaused;
+      state.captureStartedAt = now;
+    },
     pin() { state.pinned = state.pinned === state.active ? null : state.active; },
     save() {
       if (state.saved.has(state.active)) return;
@@ -445,11 +983,13 @@
       one(surface + ' [data-action="pin"]').focus({preventScroll:true});
     }
   });
-  select.addEventListener('change', () => useScene(select.value));
+  select.addEventListener('change', () => {
+    if (state.pane === 'sidebar-detail') state.pane = 'transcript';
+    useScene(select.value);
+  });
   audioSelect.addEventListener('change', () => { state.audio = audioSelect.value; renderAudioInputs(); });
-  new ResizeObserver(() => {
-    one('[data-action="sidebar"]').setAttribute('aria-expanded', one('.sidebar').getClientRects().length > 0);
-  }).observe(one('.window'));
+  new ResizeObserver(renderSidebar).observe(one('.window'));
+  setInterval(() => { if (state.recording && !state.capturePaused) updateRecordingTime(); }, 250);
   render();
 })();
 </script>
