@@ -1,6 +1,46 @@
-// Post-recording, on-device speaker labeling. No text or audio leaves the Mac.
+// On-device speaker labeling. No text or audio leaves the Mac.
 #[cfg(any(test, all(target_os = "macos", target_arch = "aarch64")))]
 mod alignment;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+mod live;
+
+pub(super) fn start_live<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    recording_id: uuid::Uuid,
+) -> Option<tokio::sync::mpsc::Sender<Vec<f32>>> {
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    {
+        if app.config().identifier != "com.terreaux.bearings" {
+            return None;
+        }
+        let (executable, models) = local_resources(app, "Nemotron3Diarizer_fast32.mlmodelc").ok()?;
+        Some(live::start(app.clone(), recording_id, executable, models))
+    }
+    #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+    {
+        let _ = (app, recording_id);
+        None
+    }
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn local_resources<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    preset: &str,
+) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
+    use tauri::Manager;
+    let models = app.path().app_data_dir().map_err(|_| "Could not locate app data.")?.join("nemotron-3");
+    let mut executable = std::env::current_exe().map_err(|_| "Could not locate the app.")?.with_file_name("bearings-diarizer");
+    if cfg!(debug_assertions) && !executable.is_file() {
+        executable = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("binaries/bearings-diarizer-aarch64-apple-darwin");
+    }
+    if !executable.is_file() || !models.join("monolithic/v2").join(preset).join("coremldata.bin").is_file() {
+        return Err("Nemotron isn’t installed for this app. Run the Bearings Nemotron setup script.".into());
+    }
+    Ok((executable, models))
+}
+
 
 #[tauri::command]
 pub fn supports_local_speaker_labels<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> bool {
@@ -18,7 +58,7 @@ pub async fn label_meeting_speakers<R: tauri::Runtime>(
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     {
         use std::path::PathBuf;
-        use tauri::{Emitter, Manager};
+        use tauri::Emitter;
         use tokio::sync::Mutex;
         if app.config().identifier != "com.terreaux.bearings" {
             return Err("Speaker labeling is available in the Bearings build.".into());
@@ -47,27 +87,7 @@ pub async fn label_meeting_speakers<R: tauri::Runtime>(
         if !rows.iter().any(|(_, s, e)| matches!((s, e), (Some(s), Some(e)) if s.is_finite() && e.is_finite() && *s >= 0.0 && e > s)) {
             return Err("This transcript has no usable recording timestamps.".into());
         }
-        let profile = app
-            .path()
-            .app_data_dir()
-            .map_err(|_| "Could not locate app data.")?;
-        let models = profile.join("nemotron-3");
-        let native_dir = std::env::current_exe().map_err(|_| "Could not locate the app.")?;
-        let mut executable = native_dir.with_file_name("bearings-diarizer");
-        if cfg!(debug_assertions) && !executable.is_file() {
-            executable = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("binaries/bearings-diarizer-aarch64-apple-darwin");
-        }
-        if !executable.is_file()
-            || !models
-                .join("monolithic/v2/Nemotron3Diarizer_fast128.mlmodelc/coremldata.bin")
-                .is_file()
-        {
-            return Err(
-                "Nemotron isn’t installed for this app. Run the Bearings Nemotron setup script."
-                    .into(),
-            );
-        }
+        let (executable, models) = local_resources(&app, "Nemotron3Diarizer_fast128.mlmodelc")?;
 
         let turns =
             tauri::async_runtime::spawn_blocking(move || infer(&audio, &executable, &models))

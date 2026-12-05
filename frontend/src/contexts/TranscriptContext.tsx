@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode, MutableRefObject } from 'react';
 import { Transcript, TranscriptUpdate } from '@/types';
 import { toast } from 'sonner';
+import { listen } from '@tauri-apps/api/event';
 import { useRecordingState } from './RecordingStateContext';
 import { transcriptService } from '@/services/transcriptService';
 import { recordingService } from '@/services/recordingService';
@@ -10,6 +11,7 @@ import { indexedDBService } from '@/services/indexedDBService';
 
 interface TranscriptContextType {
   transcripts: Transcript[];
+  liveSpeakerLabels: ReadonlyMap<number, string>;
   transcriptsRef: MutableRefObject<Transcript[]>
   addTranscript: (update: TranscriptUpdate) => void;
   copyTranscript: () => void;
@@ -22,6 +24,12 @@ interface TranscriptContextType {
   markMeetingAsSaved: () => Promise<void>;
 }
 
+type LiveSpeakerLabel = {
+  recording_id: string;
+  sequence_id: number;
+  speaker_label: string;
+};
+
 const TranscriptContext = createContext<TranscriptContextType | undefined>(undefined);
 
 export function TranscriptProvider({ children }: { children: ReactNode }) {
@@ -31,6 +39,30 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
 
   // Recording state context - provides backend-synced state
   const recordingState = useRecordingState();
+  const activeRecording = useRef(recordingState.recordingId);
+  activeRecording.current = recordingState.recordingId;
+  const [speakerLabels, setSpeakerLabels] = useState<{
+    recordingId?: string;
+    labels: Map<number, string>;
+  }>({ labels: new Map() });
+
+  useEffect(() => {
+    setSpeakerLabels(current => current.recordingId === recordingState.recordingId
+      ? current
+      : { recordingId: recordingState.recordingId, labels: new Map() });
+  }, [recordingState.recordingId]);
+
+  useEffect(() => {
+    const subscription = listen<LiveSpeakerLabel>('live-speaker-label', ({ payload }) => {
+      if (payload.recording_id !== activeRecording.current) return;
+      setSpeakerLabels(current => {
+        const labels = current.recordingId === payload.recording_id ? new Map(current.labels) : new Map<number, string>();
+        labels.set(payload.sequence_id, payload.speaker_label);
+        return { recordingId: payload.recording_id, labels };
+      });
+    });
+    return () => { void subscription.then(unlisten => unlisten()).catch(() => {}); };
+  }, []);
 
   // Refs for transcript management
   const transcriptsRef = useRef<Transcript[]>(transcripts);
@@ -470,6 +502,7 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
 
   const value: TranscriptContextType = {
     transcripts,
+    liveSpeakerLabels: speakerLabels.labels,
     transcriptsRef,
     addTranscript,
     copyTranscript,

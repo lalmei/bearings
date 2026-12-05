@@ -988,6 +988,7 @@ pub struct AudioPipeline {
     mixer: ProfessionalAudioMixer,
     // Recording sender for pre-mixed audio
     recording_sender_for_mixed: Option<mpsc::UnboundedSender<AudioChunk>>,
+    live_speakers: Option<mpsc::Sender<Vec<f32>>>,
 }
 
 impl AudioPipeline {
@@ -1063,6 +1064,7 @@ impl AudioPipeline {
             ring_buffer,
             mixer,
             recording_sender_for_mixed: None,  // Will be set by manager
+            live_speakers: None,
         })
     }
 
@@ -1140,7 +1142,16 @@ impl AudioPipeline {
         let mixed_with_gain = mixed_clean;
 
         // STEP 3: Send mixed audio for transcription (VAD + Whisper)
-        match self.vad_processor.process_audio(&mixed_with_gain) {
+        let live_speakers = &mut self.live_speakers;
+        match self.vad_processor.process_audio_with_tap(&mixed_with_gain, |samples| {
+            if let Some(sender) = live_speakers {
+                // Stop the optional stream on overrun. Skipping samples would shift
+                // its clock away from the continuous VAD timestamps.
+                if sender.try_send(samples).is_err() {
+                    *live_speakers = None;
+                }
+            }
+        }) {
             Ok(speech_segments) => {
                 for segment in speech_segments {
                     let duration_ms = segment.end_timestamp_ms - segment.start_timestamp_ms;
@@ -1256,6 +1267,7 @@ impl AudioPipelineManager {
         mic_device_kind: super::device_detection::InputDeviceKind,
         system_device_name: String,
         system_device_kind: super::device_detection::InputDeviceKind,
+        live_speakers: Option<mpsc::Sender<Vec<f32>>>,
     ) -> Result<()> {
         // Log device information for adaptive buffering
         info!("🎙️ Starting pipeline with device info:");
@@ -1283,6 +1295,7 @@ impl AudioPipelineManager {
         // CRITICAL FIX: Connect recording sender to receive pre-mixed audio
         // This ensures both mic AND system audio are captured in recordings
         pipeline.recording_sender_for_mixed = recording_sender;
+        pipeline.live_speakers = live_speakers;
 
         let handle = tokio::spawn(async move {
             pipeline.run().await

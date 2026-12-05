@@ -42,7 +42,7 @@ export function TranscriptPanel({
   showModal
 }: TranscriptPanelProps) {
   // Contexts
-  const { transcripts, transcriptContainerRef, copyTranscript, meetingTitle } = useTranscripts();
+  const { transcripts, transcriptContainerRef, copyTranscript, liveSpeakerLabels, meetingTitle } = useTranscripts();
   const { transcriptModelConfig } = useConfig();
   const { isRecording, isPaused, recordingId } = useRecordingState();
   const { checkPermissions, isChecking, hasSystemAudio, hasMicrophone } = usePermissionCheck();
@@ -72,8 +72,11 @@ export function TranscriptPanel({
       endTime: turn.audio_end_time,
       text: turn.text,
       confidence: turn.confidence,
+      speakerLabel: turn.recording_id === recordingId && turn.sequence_id !== undefined && !turn.is_partial
+        ? liveSpeakerLabels.get(turn.sequence_id) ?? turn.speaker_label
+        : turn.speaker_label,
     }));
-  }, [transcripts, isRecording, recordingId]);
+  }, [transcripts, isRecording, recordingId, liveSpeakerLabels]);
 
   const title = meetingTitle === '+ New Call' ? 'New Meeting' : meetingTitle;
   const compactButton = (

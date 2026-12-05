@@ -2,7 +2,7 @@
 pub struct Turn {
     speaker: usize,
     start: f64,
-    end: f64,
+    pub(super) end: f64,
 }
 
 pub struct Timeline {

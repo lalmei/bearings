@@ -486,7 +486,14 @@ pass. Open a finished meeting and choose **Label speakers** to run it again.
 Each timed transcript segment gets a label only when one speaker clearly dominates.
 Mixed or uncertain segments remain unlabeled; the transcript text is unchanged.
 **Copy** includes available labels in Markdown. The model handles at most eight
-speakers. This does not add live labels.
+speakers.
+
+During recording, the faster local Nemotron model adds speaker labels to live
+transcript turns as it gets enough audio to assign a speaker. Words appear as
+soon as transcription completes. Labels can arrive a little later, and ambiguous
+turns stay unlabeled. Run the setup script again on an existing installation to
+add the separate streaming model. Saved meetings still get a pass over the full
+recording.
 
 The setup fetches a pinned
 [FluidAudio Core ML conversion](https://huggingface.co/FluidInference/nemotron-3-diarization-coreml)

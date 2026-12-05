@@ -90,6 +90,14 @@ impl ContinuousVadProcessor {
     /// Process incoming audio samples and return any complete speech segments
     /// Handles resampling from input sample rate to 16kHz for VAD processing
     pub fn process_audio(&mut self, samples: &[f32]) -> Result<Vec<SpeechSegment>> {
+        self.process_audio_with_tap(samples, |_| {})
+    }
+
+    pub(super) fn process_audio_with_tap(
+        &mut self,
+        samples: &[f32],
+        tap: impl FnOnce(Vec<f32>),
+    ) -> Result<Vec<SpeechSegment>> {
         // Resample to 16kHz if needed
         let resampled_audio = if self.sample_rate == 16000 {
             samples.to_vec()
@@ -98,6 +106,7 @@ impl ContinuousVadProcessor {
         };
 
         self.buffer.extend_from_slice(&resampled_audio);
+        tap(resampled_audio);
         let mut completed_segments = Vec::new();
 
         // Process complete 30ms chunks (480 samples at 16kHz)

@@ -26,6 +26,27 @@ if [[ ! -f "$profile/nemotron-3/.revision-$revision" ]]; then
   mv "$stage" "$profile/nemotron-3"
   trap - EXIT
 fi
+live_preset="monolithic/v2/Nemotron3Diarizer_fast32.mlmodelc"
+live_model="$profile/nemotron-3/$live_preset"
+if [[ ! -f "$live_model/.revision-$revision" ]]; then
+  stage=$(mktemp -d "$profile/.nemotron-live-XXXXXX")
+  trap 'rm -rf -- "$stage"' EXIT
+  mkdir -p "$stage/analytics" "$stage/weights" "$(dirname "$live_model")"
+  for part in analytics/coremldata.bin coremldata.bin model.mil weights/weight.bin; do
+    curl --disable -fsSL --retry 2 "$base/$live_preset/$part" -o "$stage/$part"
+  done
+  (cd "$stage" && shasum -a 256 -c "$package/nemotron-live-model.sha256")
+  : > "$stage/.revision-$revision"
+  if [[ -d "$live_model" ]]; then
+    (cd "$live_model" && shasum -a 256 -c "$package/nemotron-live-model.sha256")
+    : > "$live_model/.revision-$revision"
+    rm -rf -- "$stage"
+  else
+    mv "$stage" "$live_model"
+  fi
+  trap - EXIT
+fi
+
 # SwiftPM may resolve this upstream binary even with the text-processing trait off.
 # Seed a project-local cache with the exact checksum in FluidAudio's manifest.
 cache="$root/target/nemotron-swift-cache"
