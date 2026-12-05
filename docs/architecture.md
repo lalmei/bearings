@@ -1,6 +1,8 @@
 # System Architecture
 
-Bearings is a local call helper built on the Meetily desktop app. It combines
+Bearings is a desktop accessibility app built on Meetily. It helps people
+who are deaf or hard of hearing follow and participate in conversations with
+real-time transcription from microphone and system audio. The app combines
 a Next.js frontend with a Rust core through [Tauri](https://tauri.app/).
 During a call, Call Helper uses finalized speech to look up excerpts in
 user-provided references and generate briefings with the built-in model.

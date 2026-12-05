@@ -4,7 +4,7 @@
 
 ## Our Privacy-First Commitment
 
-Bearings is built on the principle that your meeting data should remain private and under your control. This privacy policy explains how we handle data in Bearings, our local call helper.
+Bearings is built on the principle that your meeting data should remain private and under your control. This privacy policy explains how we handle data in Bearings, our accessibility app for following and participating in conversations with real-time transcription.
 
 ## Data Processing Philosophy
 

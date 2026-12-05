@@ -1,8 +1,9 @@
 # Bearings desktop app
 
-The frontend houses Bearings’s Next.js interface and the Rust/Tauri core that
-handles microphone and system audio, local transcription, storage, and
-model inference.
+This directory houses the Bearings desktop app. Its Next.js interface
+displays live transcripts to help people who are deaf or hard of hearing
+follow and participate in conversations. The Rust/Tauri core handles
+microphone and system audio, local transcription, storage, and model inference.
 
 Follow the [Bearings desktop setup](../docs/BUILDING.md#bearings-desktop-setup-apple-silicon)
 to install dependencies and stage sidecars before launching. Open the Tauri app

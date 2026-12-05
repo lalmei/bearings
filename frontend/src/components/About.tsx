@@ -51,8 +51,8 @@ export function About() {
                     />
                 </div>
                 <span className="text-sm text-gray-500"> v{currentVersion}</span>
-                <p className="text-medium text-gray-600 mt-1">
-                    Real-time notes and summaries that never leave your machine.
+                <p className="mt-1 text-sm text-foreground">
+                    Bearings is an accessibility app that helps people who are deaf or hard of hearing follow and participate in conversations. It turns speech into readable text in real time.
                 </p>
                 <div className="mt-3">
                     <Button
@@ -82,28 +82,23 @@ export function About() {
                 </div>
             </div>
 
-            {/* Features Grid - Compact */}
-            <div className="space-y-3">
-                <h2 className="text-base font-semibold text-gray-800">What makes Bearings different</h2>
-                <div className="grid grid-cols-2 gap-2">
-                    <div className="bg-gray-50 rounded p-3 hover:bg-gray-100 transition-colors">
-                        <h3 className="font-bold text-sm text-gray-900 mb-1">Privacy-first</h3>
-                        <p className="text-xs text-gray-600 leading-relaxed">Your data & AI processing workflow can now stay within your premise. No cloud, no leaks.</p>
-                    </div>
-                    <div className="bg-gray-50 rounded p-3 hover:bg-gray-100 transition-colors">
-                        <h3 className="font-bold text-sm text-gray-900 mb-1">Use Any Model</h3>
-                        <p className="text-xs text-gray-600 leading-relaxed">Prefer local open-source model? Great. Want to plug in an external API? Also fine. No lock-in.</p>
-                    </div>
-                    <div className="bg-gray-50 rounded p-3 hover:bg-gray-100 transition-colors">
-                        <h3 className="font-bold text-sm text-gray-900 mb-1">Cost-Smart</h3>
-                        <p className="text-xs text-gray-600 leading-relaxed">Avoid pay-per-minute bills by running models locally (or pay only for the calls you choose).</p>
-                    </div>
-                    <div className="bg-gray-50 rounded p-3 hover:bg-gray-100 transition-colors">
-                        <h3 className="font-bold text-sm text-gray-900 mb-1">Works everywhere</h3>
-                        <p className="text-xs text-gray-600 leading-relaxed">Google Meet, Zoom, Teams-online or offline.</p>
-                    </div>
-                </div>
-            </div>
+            <section className="space-y-2" aria-labelledby="about-highlights-heading">
+                <h2 id="about-highlights-heading" className="text-base font-semibold text-foreground">Key highlights</h2>
+                <ul className="grid gap-2">
+                    <li className="rounded bg-muted p-3">
+                        <h3 className="text-sm font-semibold text-foreground">Follow conversations in person and on calls</h3>
+                        <p className="mt-1 text-sm text-muted-foreground">Use the microphone for in-person chats and meetings, and system audio for phone or video calls routed through your computer.</p>
+                    </li>
+                    <li className="rounded bg-muted p-3">
+                        <h3 className="text-sm font-semibold text-foreground">Read along in real time</h3>
+                        <p className="mt-1 text-sm text-muted-foreground">Follow the live transcript and see when the microphone and system audio are active.</p>
+                    </li>
+                    <li className="rounded bg-muted p-3">
+                        <h3 className="text-sm font-semibold text-foreground">Participate with confidence</h3>
+                        <p className="mt-1 text-sm text-muted-foreground">Look back at a question or detail as the conversation moves on, so you can stay engaged and ask for fewer repeats.</p>
+                    </li>
+                </ul>
+            </section>
 
             {/* Coming Soon - Compact */}
             <div className="bg-blue-50 rounded p-3">

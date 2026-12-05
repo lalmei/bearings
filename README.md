@@ -1,21 +1,36 @@
 # Bearings
 
-Bearings is a local call helper. Give it the notes and reference files you want
-at hand, and it can surface relevant excerpts or suggest a follow-up question
-as the conversation moves between topics.
+Bearings is an accessibility app that helps people who are deaf or hard of
+hearing follow and participate in conversations. It turns speech into readable
+text in real time.
 
-## During a call
+- **Follow conversations in person and on calls.** Use the microphone for
+  in-person chats and meetings, and system audio for phone or video calls
+  routed through your computer.
+- **Read along in real time.** Follow the live transcript and see when the
+  microphone and system audio are active.
+- **Participate with confidence.** Look back at a question or detail as the
+  conversation moves on, so you can stay engaged and ask for fewer repeats.
 
-1. Install a **Built-in AI** model in Settings and select Parakeet or Whisper
-   for live transcription.
+## During a conversation
+
+Start a recording with participants’ knowledge and consent to follow the live
+transcript. Select Parakeet or Whisper in Settings for local transcription.
+
+### Use Call Helper
+
+Give Call Helper the notes and reference files you want at hand. It can
+surface relevant excerpts or suggest a follow-up question as topics change.
+
+1. Install a **Built-in AI** model in Settings.
 2. Open **Call Helper** and paste your notes or add local TXT, Markdown, LaTeX,
    CSV, or TSV files. Use **Focus on** to prioritize one reference.
-3. Start recording with participants’ knowledge and consent. Enable the helper
-   to get briefings based on finalized speech in the live transcript.
+3. During the recording, enable the helper to get briefings based on finalized
+   speech in the live transcript.
 4. Use **Brief me now** to check recent speech on demand. Open **Local lookup
    history** to see what the helper searched and which sources matched.
 
-## After a call
+## After a conversation
 
 Bearings keeps the live transcript. With a compatible Whisper Large model
 installed, you can also run a final local transcription pass on the saved
