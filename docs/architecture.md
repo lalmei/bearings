@@ -1,6 +1,6 @@
 # System Architecture
 
-Bearings is a desktop accessibility app built on Meetily. It helps people
+Bearings is a desktop accessibility app. It helps people
 who are deaf or hard of hearing follow and participate in conversations with
 real-time transcription from microphone and system audio. The app combines
 a Next.js frontend with a Rust core through [Tauri](https://tauri.app/).

@@ -121,9 +121,7 @@
         ],
         "linux": {
             "deb": {
-                "depends": ["libvulkan1", "libpulse0", "libasound2"],
-                "conflicts": ["mootily"],
-                "replaces": ["mootily"]
+                "depends": ["libvulkan1", "libpulse0", "libasound2"]
             }
         },
         "macOS": {

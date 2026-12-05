@@ -1,6 +1,6 @@
 const STOP_WORDS = new Set("about after also and are can could does for from had has have how into just may more now our please she should some than that the their them then there these they this those was were what when where which who will with would you your".split(" "));
 export const FINAL_MODELS = ["large-v3", "large-v3-q5_0", "large-v3-turbo", "large-v3-turbo-q5_0"];
-const FINAL_PASS = "mootily_call_helper_final_pass";
+const FINAL_PASS = "bearings_call_helper_final_pass";
 const RECORDING_ID = "indexeddb_current_meeting_id";
 
 export const clip = (text: string, length: number) => Array.from(text).slice(0, length).join("");

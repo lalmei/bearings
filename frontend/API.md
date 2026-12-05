@@ -20,4 +20,4 @@ Use these docs for current development:
 
 The old whisper-server API is retained only as historical context for older
 branches or migration research. It is not a supported public API for current
-Meetily releases.
+Bearings releases.

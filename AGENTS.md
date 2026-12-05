@@ -4,7 +4,7 @@ These instructions apply to AI coding agents working in this repository.
 
 ## Project Overview
 
-- Bearings is a desktop accessibility app built on Meetily. It helps people who are deaf or hard of hearing follow and participate in conversations with real-time transcription. Call Helper uses live transcripts and user-provided references to surface briefings during calls. See the [Bearings desktop setup](docs/BUILDING.md#bearings-desktop-setup-apple-silicon).
+- Bearings is a desktop accessibility app. It helps people who are deaf or hard of hearing follow and participate in conversations with real-time transcription. Call Helper uses live transcripts and user-provided references to surface briefings during calls. See the [Bearings desktop setup](docs/BUILDING.md#bearings-desktop-setup-apple-silicon).
 - The supported app lives in `frontend/`: Next.js/React provides the UI, and the Rust/Tauri core handles native behavior, audio, persistence, transcription, and summary orchestration.
 - Local transcription uses Whisper or Parakeet. Summaries use the configured local or cloud provider; do not assume every provider runs locally.
 - Frontend code invokes Tauri commands; Rust emits events that update frontend state. Preserve existing command contracts, event payloads, and state ownership.

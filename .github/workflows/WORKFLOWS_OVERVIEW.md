@@ -297,8 +297,7 @@ All workflows require these secrets to be configured:
 - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` - Key password
 
 ### Application Configuration
-- `MEETILY_RSA_PUBLIC_KEY` - License validation public key
-- `MEETILY_DOODLE_URL` - Seasonal sidebar icon URL (repository variable, not a secret; unset = feature off)
+- `BEARINGS_DOODLE_URL` - Seasonal sidebar icon URL, read from the existing repository variable `MEETILY_DOODLE_URL`. Leave the variable unset to disable the feature.
 - `SUPABASE_URL` - Online license verification
 - `SUPABASE_ANON_KEY` - Supabase anonymous key
 

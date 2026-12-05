@@ -62,7 +62,7 @@ The feature-specific commands require a compatible platform and toolchain. The m
 
 Development builds already log `app_lib` at Debug level, normally to both the terminal and `logs-dev/` below the app data directory. No environment variable is needed for `pnpm run tauri:dev`.
 
-Release builds normally log `app_lib` at Info level under `logs/`. To enable Debug logging, launch the installed executable with `MEETILY_DEBUG_LOG=1` on macOS/Linux. In Windows PowerShell, set `$env:MEETILY_DEBUG_LOG="1"` before launching the installed executable. This does not restore Trace messages compiled out of release builds.
+Release builds normally log `app_lib` at Info level under `logs/`. To enable Debug logging, launch the installed executable with `BEARINGS_DEBUG_LOG=1` on macOS/Linux. In Windows PowerShell, set `$env:BEARINGS_DEBUG_LOG="1"` before launching the installed executable. This does not restore Trace messages compiled out of release builds.
 
 | Platform | App data directory |
 | --- | --- |
@@ -457,8 +457,8 @@ the installed version and include the generated `latest.json` manifest.
 
 Bearings adds optional post-recording speaker labeling with NVIDIA Nemotron 3 via
 FluidAudio Core ML. It requires macOS 14+, Swift 6.2+, and the original
-recording. It uses its own app identifier and database; it does not import or
-modify an installed Meetily library. No recording is uploaded.
+recording. The Call Helper profile keeps its own database and processes
+recordings on the device.
 
 From the repo root, run:
 
