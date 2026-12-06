@@ -26,6 +26,8 @@ export function AppearanceSelect({ id, descriptionId, className }: {
       <option value="system">System</option>
       <option value="light">Light</option>
       <option value="dark">Dark</option>
+      <option value="contrast">High contrast · yellow on black</option>
+      <option value="soft">Soft contrast</option>
     </select>
   );
 }

@@ -7,8 +7,9 @@
     // Storage may be unavailable; use the system appearance.
   }
 
-  const dark = preference === 'dark' || (
-    preference !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches
-  );
+  if (!['light', 'dark', 'contrast', 'soft'].includes(preference)) preference = 'system';
+  const dark = preference === 'dark' || preference === 'contrast' ||
+    (preference === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.classList.toggle('dark', dark);
+  document.documentElement.dataset.appearance = preference;
 })();

@@ -5,10 +5,12 @@ import { Switch } from "./ui/switch"
 import { FolderOpen } from "lucide-react"
 import { invoke } from "@tauri-apps/api/core"
 import { useConfig, NotificationSettings } from "@/contexts/ConfigContext"
+import { useTheme, type CaptionAppearance } from "@/contexts/ThemeContext"
 import { AppearanceSelect } from "@/components/AppearanceSelect"
 
 export function PreferenceSettings() {
   const appearanceId = useId();
+  const { captions, setCaptions } = useTheme();
 
   return (
     <div className="space-y-6">
@@ -24,6 +26,32 @@ export function PreferenceSettings() {
           descriptionId={`${appearanceId}-description`}
           className="min-w-28 px-3 py-2"
         />
+      </section>
+      <section className="grid gap-3 rounded-lg border bg-card p-6 text-card-foreground">
+        <h2 className="text-lg font-semibold">Caption display</h2>
+        <label className="flex flex-wrap items-center justify-between gap-3">
+          Caption size <output>{captions.size} px</output>
+          <input type="range" min="16" max="36" value={captions.size} onChange={event =>
+            setCaptions({ ...captions, size: event.currentTarget.valueAsNumber })} />
+        </label>
+        <label className="flex flex-wrap items-center justify-between gap-3">
+          Line spacing
+          <select className="rounded-md border border-input bg-card p-2" value={captions.spacing} onChange={event =>
+            setCaptions({ ...captions, spacing: event.target.value as CaptionAppearance['spacing'] })}>
+            <option value="standard">Standard</option><option value="relaxed">Relaxed</option><option value="wide">Wide</option>
+          </select>
+        </label>
+        <label className="flex flex-wrap items-center justify-between gap-3">
+          Speaker colors
+          <select className="rounded-md border border-input bg-card p-2" value={captions.palette} onChange={event =>
+            setCaptions({ ...captions, palette: event.target.value as CaptionAppearance['palette'] })}>
+            <option value="standard">Standard</option><option value="blue-orange">Blue and orange</option><option value="mono">Monochrome</option>
+          </select>
+        </label>
+        <div className="bearings-caption-preview">
+          <p><strong className="bearings-speaker" data-speaker-tone="0">Maya</strong> Could you say that again?</p>
+          <p><strong className="bearings-speaker" data-speaker-tone="1">You</strong> Let’s meet by the window.</p>
+        </div>
       </section>
       <GeneralPreferences />
     </div>

@@ -132,3 +132,38 @@
   .recording-pill, .recording-primary, .recording-primary svg, .recording-details,
   .recording-pill:not([data-phase="idle"]) .recording-details, .recording-wave span { transition: none; }
 }
+
+.bearings-workspace .recording-pill {
+  --bearings-pill-bg: #0c0c0c;
+  --bearings-pill-border: #262626;
+  --bearings-pill-fg: #fff;
+  --bearings-pill-muted: #c3c6d0;
+  --bearings-pill-hover: #303030;
+  --bearings-pill-button-bg: #eef0fa;
+  --bearings-pill-button-fg: #303b72;
+}
+:root.dark:not([data-appearance="contrast"]) .bearings-workspace .recording-pill {
+  --bearings-pill-bg: #fff;
+  --bearings-pill-border: #e4e7ef;
+  --bearings-pill-fg: #303641;
+  --bearings-pill-muted: #4e5665;
+  --bearings-pill-hover: #eeeaf4;
+  --bearings-pill-button-bg: #45518e;
+  --bearings-pill-button-fg: #fff;
+  --bearings-pill-button-hover: #38447e;
+}
+:root.dark:not([data-appearance="contrast"]) .bearings-workspace .recording-pill[data-phase="idle"] .recording-primary {
+  background: #e8ecfb;
+  color: #323e7a;
+}
+:root.dark:not([data-appearance="contrast"]) .bearings-workspace .recording-pill[data-phase="idle"] .recording-primary:hover { background: #dde3f8; }
+:root[data-appearance="contrast"] .bearings-workspace .recording-pill {
+  --bearings-pill-bg: #ffe95d;
+  --bearings-pill-border: #ffe95d;
+  --bearings-pill-fg: #111;
+  --bearings-pill-muted: #322900;
+  --bearings-pill-hover: #f2d940;
+  --bearings-pill-button-bg: #141000;
+  --bearings-pill-button-fg: #ffe95d;
+  --bearings-pill-button-hover: #282000;
+}
