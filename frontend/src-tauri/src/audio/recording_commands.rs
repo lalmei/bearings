@@ -423,13 +423,14 @@ async fn prepare_audio_for_recording(
 
 /// Start recording with default devices
 pub async fn start_recording<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    start_recording_with_meeting_name(app, None).await
+    start_recording_with_meeting_name(app, None, None).await
 }
 
 /// Start recording with default devices and optional meeting name
 pub async fn start_recording_with_meeting_name<R: Runtime>(
     app: AppHandle<R>,
     meeting_name: Option<String>,
+    planned_session_id: Option<String>,
 ) -> Result<(), String> {
     info!(
         "Starting recording with default devices; meeting_name_configured={}",
@@ -516,6 +517,14 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
 
     // Create new recording manager only after startup validation succeeds
     let mut manager = RecordingManager::new();
+    let meeting_name = if let Some(plan_id) = planned_session_id {
+        let state = app.state::<crate::state::AppState>();
+        Some(crate::database::planned_sessions::link_recording(
+            state.db_manager.pool(), &plan_id, manager.recording_id(),
+        ).await?)
+    } else {
+        meeting_name
+    };
 
     // Always ensure a meeting name is set so incremental saver initializes
     let effective_meeting_name = meeting_name.clone().unwrap_or_else(|| {
@@ -653,7 +662,7 @@ pub async fn start_recording_with_devices<R: Runtime>(
     mic_device_name: Option<String>,
     system_device_name: Option<String>,
 ) -> Result<(), String> {
-    start_recording_with_devices_and_meeting(app, mic_device_name, system_device_name, None).await
+    start_recording_with_devices_and_meeting(app, mic_device_name, system_device_name, None, None).await
 }
 
 /// Start recording with specific devices and optional meeting name
@@ -662,6 +671,7 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     mic_device_name: Option<String>,
     system_device_name: Option<String>,
     meeting_name: Option<String>,
+    planned_session_id: Option<String>,
 ) -> Result<(), String> {
     info!(
         "Starting recording with specific devices; microphone_configured={}, system_audio_configured={}, meeting_name_configured={}",
@@ -737,6 +747,14 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
 
     // Create new recording manager
     let mut manager = RecordingManager::new();
+    let meeting_name = if let Some(plan_id) = planned_session_id {
+        let state = app.state::<crate::state::AppState>();
+        Some(crate::database::planned_sessions::link_recording(
+            state.db_manager.pool(), &plan_id, manager.recording_id(),
+        ).await?)
+    } else {
+        meeting_name
+    };
 
     // Always ensure a meeting name is set so incremental saver initializes
     let effective_meeting_name = meeting_name.clone().unwrap_or_else(|| {

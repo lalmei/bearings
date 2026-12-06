@@ -15,11 +15,30 @@ impl TranscriptsRepository {
         meeting_title: &str,
         transcripts: &[TranscriptSegment],
         folder_path: Option<String>,
+        recording_key: Option<&str>,
     ) -> Result<String, SqlxError> {
         let meeting_id = format!("meeting-{}", Uuid::new_v4());
 
         let mut conn = pool.acquire().await?;
         let mut transaction = conn.begin().await?;
+
+        // Take the write lock before checking for a completed save. Both the
+        // normal stop and transcript recovery can retry the same recording.
+        let planned_session = if let Some(key) = recording_key {
+            sqlx::query_as::<_, (String, Option<String>)>(
+                "UPDATE planned_sessions SET recording_key = recording_key
+                 WHERE recording_key = ? RETURNING id, completed_meeting_id",
+            )
+            .bind(key)
+            .fetch_optional(&mut *transaction)
+            .await?
+        } else {
+            None
+        };
+        if let Some((_, Some(existing_id))) = &planned_session {
+            transaction.commit().await?;
+            return Ok(existing_id.clone());
+        }
 
         let now = Utc::now();
 
@@ -72,6 +91,14 @@ impl TranscriptsRepository {
             transcripts.len(),
             meeting_id
         );
+
+        if let Some((plan_id, _)) = planned_session {
+            sqlx::query("UPDATE planned_sessions SET completed_meeting_id = ? WHERE id = ?")
+                .bind(&meeting_id)
+                .bind(plan_id)
+                .execute(&mut *transaction)
+                .await?;
+        }
 
         // Commit the transaction
         transaction.commit().await?;
@@ -139,5 +166,100 @@ impl TranscriptsRepository {
             }
             None => transcript.chars().take(200).collect(), // Fallback to the start of the transcript
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::database::planned_sessions::link_recording;
+    use sqlx::sqlite::SqlitePoolOptions;
+
+    #[tokio::test]
+    async fn planned_session_completes_only_after_a_successful_save() {
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+        sqlx::query("INSERT INTO planned_sessions (id, title) VALUES ('plan', 'Team check-in')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let recording_id = Uuid::new_v4();
+        let recording_key = format!("meeting-{recording_id}");
+        assert_eq!(
+            link_recording(&pool, "plan", recording_id).await.unwrap(),
+            "Team check-in"
+        );
+
+        // Force the transcript write to fail after the new meeting is inserted.
+        sqlx::query(
+            "CREATE TRIGGER reject_transcript BEFORE INSERT ON transcripts
+             BEGIN SELECT RAISE(ABORT, 'synthetic transcript failure'); END",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let transcript = TranscriptSegment {
+            id: "test-turn".into(),
+            text: "Synthetic turn".into(),
+            timestamp: "2026-12-05T00:00:00Z".into(),
+            audio_start_time: None,
+            audio_end_time: None,
+            duration: None,
+        };
+        let result = TranscriptsRepository::save_transcript(
+            &pool,
+            "Team check-in",
+            std::slice::from_ref(&transcript),
+            None,
+            Some(&recording_key),
+        )
+        .await;
+        assert!(result.is_err());
+        let (meetings, pending): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM meetings),
+                    (SELECT COUNT(*) FROM planned_sessions WHERE completed_meeting_id IS NULL)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!((meetings, pending), (0, 1));
+
+        sqlx::query("DROP TRIGGER reject_transcript")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let saved = TranscriptsRepository::save_transcript(
+            &pool,
+            "Team check-in",
+            &[transcript],
+            None,
+            Some(&recording_key),
+        )
+        .await
+        .unwrap();
+        let retry = TranscriptsRepository::save_transcript(
+            &pool,
+            "Team check-in",
+            &[],
+            None,
+            Some(&recording_key),
+        )
+        .await
+        .unwrap();
+        assert_eq!(saved, retry);
+        let (meetings, pending): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM meetings),
+                    (SELECT COUNT(*) FROM planned_sessions WHERE completed_meeting_id IS NULL)",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!((meetings, pending), (1, 0));
+        assert!(link_recording(&pool, "plan", Uuid::new_v4()).await.is_err());
     }
 }

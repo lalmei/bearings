@@ -285,6 +285,7 @@ async fn start_recording<R: Runtime>(
         mic_device_name,
         system_device_name,
         meeting_name.clone(),
+        None,
     )
     .await
     {
@@ -474,7 +475,7 @@ async fn start_recording_with_devices<R: Runtime>(
     mic_device_name: Option<String>,
     system_device_name: Option<String>,
 ) -> Result<(), String> {
-    start_recording_with_devices_and_meeting(app, mic_device_name, system_device_name, None).await
+    start_recording_with_devices_and_meeting(app, mic_device_name, system_device_name, None, None).await
 }
 
 #[tauri::command]
@@ -483,6 +484,7 @@ async fn start_recording_with_devices_and_meeting<R: Runtime>(
     mic_device_name: Option<String>,
     system_device_name: Option<String>,
     meeting_name: Option<String>,
+    planned_session_id: Option<String>,
 ) -> Result<(), String> {
     log_info!(
         "Recording start requested; microphone_configured={}, system_audio_configured={}, meeting_name_configured={}",
@@ -492,14 +494,17 @@ async fn start_recording_with_devices_and_meeting<R: Runtime>(
     );
     let meeting_name_for_notification = meeting_name.clone();
     let recording_result = if mic_device_name.is_none() && system_device_name.is_none() {
-        audio::recording_commands::start_recording_with_meeting_name(app.clone(), meeting_name)
-            .await
+        audio::recording_commands::start_recording_with_meeting_name(
+            app.clone(), meeting_name, planned_session_id,
+        )
+        .await
     } else {
         audio::recording_commands::start_recording_with_devices_and_meeting(
             app.clone(),
             mic_device_name,
             system_device_name,
             meeting_name,
+            planned_session_id,
         )
         .await
     };
@@ -807,6 +812,8 @@ pub fn run() {
             anthropic::anthropic::get_anthropic_models,
             groq::groq::get_groq_models,
             api::api_get_meetings,
+            database::planned_sessions::list_planned_sessions,
+            database::planned_sessions::create_planned_session,
             api::api_search_transcripts,
             api::api_get_profile,
             api::api_save_profile,
