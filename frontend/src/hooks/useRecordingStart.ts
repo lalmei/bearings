@@ -11,6 +11,7 @@ import {
   hasDownloadingModel,
   type ModelWithStatus,
 } from '@/lib/transcription-model-readiness';
+import type { PlannedSession } from '@/lib/planned-sessions';
 import { toast } from 'sonner';
 
 const TRANSCRIPTION_RUNTIME_START_ERROR_CODE = 'TRANSCRIPTION_RUNTIME_INITIALIZATION_FAILED';
@@ -20,7 +21,7 @@ const isTranscriptionRuntimeStartError = (error: unknown) =>
   String(error) === TRANSCRIPTION_RUNTIME_START_ERROR_CODE;
 
 interface UseRecordingStartReturn {
-  handleRecordingStart: () => Promise<void>;
+  handleRecordingStart: (plan?: PlannedSession) => Promise<boolean>;
   isAutoStarting: boolean;
 }
 
@@ -114,10 +115,10 @@ export function useRecordingStart(
   const checkModelReady = checkTranscriptionModelReady;
 
   // Handle manual recording start (from button click)
-  const handleRecordingStart = useCallback(async () => {
+  const handleRecordingStart = useCallback(async (plan?: PlannedSession) => {
     if (isStartingRef.current) {
       console.log('handleRecordingStart ignored - start already in progress');
-      return;
+      return false;
     }
     isStartingRef.current = true;
     try {
@@ -140,23 +141,24 @@ export function useRecordingStart(
           showModal?.('modelSelector', 'Transcription model setup required');
         }
         setStatus(RecordingStatus.IDLE);
-        return;
+        return false;
       }
 
       console.log('Selected transcription model ready - setting up meeting title and state');
 
-      const randomTitle = generateMeetingTitle();
-      setMeetingTitle(randomTitle);
+      const title = plan?.title ?? generateMeetingTitle();
+      setMeetingTitle(title);
 
       // Set STARTING status before initiating backend recording
       setStatus(RecordingStatus.STARTING, 'Initializing recording...');
 
       // Start the actual backend recording
-      console.log('Starting backend recording with meeting:', randomTitle);
+      console.log('Starting backend recording');
       await recordingService.startRecordingWithDevices(
         selectedDevices?.micDevice || null,
         selectedDevices?.systemDevice || null,
-        randomTitle
+        title,
+        plan?.id,
       );
       console.log('Backend recording started successfully');
 
@@ -169,6 +171,7 @@ export function useRecordingStart(
 
       // Show recording notification if enabled
       await showRecordingNotification();
+      return true;
     } catch (error) {
       console.error('Failed to start recording:', error);
       const errorMsg = error instanceof Error ? error.message : String(error);
@@ -180,7 +183,7 @@ export function useRecordingStart(
       if (errorMsg.includes('already in progress')) {
         console.warn('Start rejected because recording is already active - leaving live recording state untouched');
         setStatus(RecordingStatus.RECORDING);
-        return;
+        return false;
       }
 
       const isRuntimeError = isTranscriptionRuntimeStartError(error);
@@ -192,7 +195,7 @@ export function useRecordingStart(
         ? TRANSCRIPTION_RUNTIME_USER_MESSAGE
         : errorMsg);
       setIsRecording(false); // Reset state on error
-      if (isRuntimeError) return;
+      if (isRuntimeError) return false;
       // Re-throw so RecordingControls can handle device-specific errors
       throw error;
     } finally {

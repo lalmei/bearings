@@ -1,7 +1,9 @@
 "use client";
 
 import { Transcript, TranscriptSegmentData } from '@/types';
-import { TranscriptView } from '@/components/TranscriptView';
+import { FileText } from 'lucide-react';
+import { WorkspaceEmptyState } from '@/components/WorkspaceEmptyState';
+import { Button } from '@/components/ui/button';
 import { VirtualizedTranscriptView } from '@/components/VirtualizedTranscriptView';
 import { TranscriptButtonGroup } from './TranscriptButtonGroup';
 import { useMemo } from 'react';
@@ -66,9 +68,9 @@ export function TranscriptPanel({
   }, [transcripts, usePagination, segments]);
 
   return (
-    <div className="flex h-full min-w-0 w-full bg-white flex-col relative @container">
+    <div className="flex h-full min-w-0 w-full bg-background flex-col relative @container">
       {/* Title area */}
-      <div className="p-4 border-b border-gray-200">
+      <div className="p-4 border-b border-border">
         <TranscriptButtonGroup
           transcriptCount={usePagination ? (totalCount ?? convertedSegments.length) : (transcripts?.length || 0)}
           onCopyTranscript={onCopyTranscript}
@@ -89,6 +91,10 @@ export function TranscriptPanel({
           isProcessing={false}
           isStopping={false}
           enableStreaming={false}
+          emptyState={<WorkspaceEmptyState icon={FileText} title="No saved transcript"
+            description={meetingFolderPath ? 'There’s no text saved for this session. Check the recording folder for audio.'
+              : 'There’s no transcript saved for this session.'}
+            actions={meetingFolderPath && <Button type="button" variant="outline" onClick={() => void onOpenMeetingFolder()}>Open recording folder</Button>} />}
           showConfidence={true}
           disableAutoScroll={disableAutoScroll}
           hasMore={hasMore}
@@ -101,10 +107,10 @@ export function TranscriptPanel({
 
       {/* Custom prompt input at bottom of transcript section */}
       {!isRecording && convertedSegments.length > 0 && (
-        <div className="p-1 border-t border-gray-200">
+        <div className="p-1 border-t border-border">
           <textarea
             placeholder="Add context for AI summary. For example people involved, meeting overview, objective etc..."
-            className="w-full px-3 py-2 border border-gray-200 rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-white shadow-sm min-h-[80px] resize-y"
+            className="w-full px-3 py-2 border border-border rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 bg-background shadow-sm min-h-[80px] resize-y"
             value={customPrompt}
             onChange={(e) => onPromptChange(e.target.value)}
           />

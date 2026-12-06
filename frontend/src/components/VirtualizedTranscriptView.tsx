@@ -13,9 +13,10 @@ import type { CallHighlight } from "@/lib/call-helper";
 
 export interface VirtualizedTranscriptViewProps {
     /** Transcript segments to display */
-    segments: TranscriptSegmentData[];
+    segments: (TranscriptSegmentData & { starred?: boolean; speakerIdentity?: string })[];
     highlight?: CallHighlight | null;
     onOpenHighlight?: () => void;
+    onRenameSpeaker?: (label: string, trigger: HTMLButtonElement) => void;
     inlineReplyRef?: RefCallback<HTMLDivElement>;
     workspaceScrollRef?: RefObject<HTMLDivElement>;
     emptyState?: ReactNode;
@@ -78,8 +79,11 @@ const TranscriptSegment = memo(function TranscriptSegment({
     isStreaming,
     showConfidence,
     speakerLabel,
+    speakerIdentity,
+    starred,
     highlight,
     onOpenHighlight,
+    onRenameSpeaker,
     inlineReplyRef,
     workspace = false,
 }: {
@@ -90,17 +94,29 @@ const TranscriptSegment = memo(function TranscriptSegment({
     isStreaming: boolean;
     showConfidence: boolean;
     speakerLabel?: string;
+    starred?: boolean;
+    speakerIdentity?: string;
     highlight?: CallHighlight | null;
     onOpenHighlight?: () => void;
+    onRenameSpeaker?: (label: string, trigger: HTMLButtonElement) => void;
     inlineReplyRef?: RefCallback<HTMLDivElement>;
     workspace?: boolean;
 }) {
     const displayText = cleanStopWords(text) || (text.trim() === '' ? '[Silence]' : text);
 
+    const identity = speakerIdentity ?? speakerLabel;
+    const speakerNumber = identity?.match(/(\d+)$/)?.[1];
+    const speakerTone = identity ? (speakerNumber ? Number(speakerNumber) - 1 : identity.charCodeAt(0)) % 2 : undefined;
     if (workspace) return (
         <article id={`segment-${id}`} className="bearings-live-turn" data-highlighted={Boolean(highlight)}>
             <div className="flex items-center gap-2 text-xs">
-                <strong>{speakerLabel || 'Speaker'}</strong>
+                {speakerIdentity && onRenameSpeaker ? (
+                    <button type="button" className="bearings-speaker bearings-speaker-rename" data-speaker-tone={speakerTone}
+                        aria-label={'Rename ' + speakerLabel} onClick={event => onRenameSpeaker(speakerIdentity, event.currentTarget)}>
+                        {speakerLabel}
+                    </button>
+                ) : <strong className="bearings-speaker" data-speaker-tone={speakerTone}>{speakerLabel || 'Speaker'}</strong>}
+                {starred && <span className="bearings-starred-label">★ Starred</span>}
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <time className="text-[var(--bearings-muted)]">{formatRecordingTime(timestamp).slice(1, -1)}</time>
@@ -126,7 +142,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
             <div className="flex items-start gap-2">
                 <Tooltip>
                     <TooltipTrigger>
-                        <span className="text-xs text-gray-400 mt-1 flex-shrink-0 min-w-[50px]">
+                        <span className="text-xs text-muted-foreground mt-1 flex-shrink-0 min-w-[50px]">
                             {formatRecordingTime(timestamp)}
                         </span>
                     </TooltipTrigger>
@@ -137,7 +153,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
                     </TooltipContent>
                 </Tooltip>
                 <div className="flex-1">
-                    {speakerLabel && <div className="mb-0.5 text-xs font-medium text-gray-500">{speakerLabel}</div>}
+                    {speakerLabel && <div className="bearings-speaker mb-0.5 text-xs font-medium" data-speaker-tone={speakerTone}>{speakerLabel}</div>}
                     {highlight ? (
                         <p className="text-base leading-relaxed text-gray-800">
                             {text.slice(0, highlight.start)}
@@ -148,10 +164,10 @@ const TranscriptSegment = memo(function TranscriptSegment({
                         </p>
                     ) : isStreaming ? (
                         <div className="bg-gray-100 border border-gray-200 rounded-lg px-3 py-2">
-                            <p className="text-base text-gray-800 leading-relaxed">{displayText}</p>
+                            <p className="bearings-saved-transcript-text text-foreground">{displayText}</p>
                         </div>
                     ) : (
-                        <p className="text-base text-gray-800 leading-relaxed">{displayText}</p>
+                        <p className="bearings-saved-transcript-text text-foreground">{displayText}</p>
                     )}
                 </div>
             </div>
@@ -164,6 +180,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
     segments,
     highlight,
     onOpenHighlight,
+    onRenameSpeaker,
     inlineReplyRef,
     workspaceScrollRef,
     emptyState,
@@ -355,6 +372,9 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         onOpenHighlight={onOpenHighlight}
                                         inlineReplyRef={inlineReplyRef}
                                         speakerLabel={segment.speakerLabel}
+                                        starred={segment.starred}
+                                        speakerIdentity={segment.speakerIdentity}
+                                        onRenameSpeaker={onRenameSpeaker}
                                         confidence={segment.confidence}
                                         isStreaming={isStreaming}
                                         showConfidence={showConfidence}
@@ -416,6 +436,9 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         onOpenHighlight={onOpenHighlight}
                                         inlineReplyRef={inlineReplyRef}
                                         speakerLabel={segment.speakerLabel}
+                                        starred={segment.starred}
+                                        speakerIdentity={segment.speakerIdentity}
+                                        onRenameSpeaker={onRenameSpeaker}
                                         confidence={segment.confidence}
                                         isStreaming={isStreaming}
                                         showConfidence={showConfidence}

@@ -12,7 +12,7 @@ export interface CurrentMeeting {
 }
 
 // Search result type for transcript search
-interface TranscriptSearchResult {
+export interface TranscriptSearchResult {
   id: string;
   title: string;
   matchContext: string;
@@ -34,6 +34,7 @@ interface SidebarContextType {
   doodleDate: string | null;
   toggleCollapse: () => void;
   meetings: CurrentMeeting[];
+  meetingListState: 'loading' | 'ready' | 'error';
   setMeetings: React.Dispatch<React.SetStateAction<CurrentMeeting[]>>;
   isMeetingActive: boolean;
   setIsMeetingActive: (active: boolean) => void;
@@ -75,6 +76,8 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
   const [doodlePath, setDoodlePath] = useState<string | null>(null);
   const [doodleDate, setDoodleDate] = useState<string | null>(null);
   const [meetings, setMeetings] = useState<CurrentMeeting[]>([]);
+  const [meetingListState, setMeetingListState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const meetingRequest = React.useRef(0);
   const [isMeetingActive, setIsMeetingActive] = useState(false);
   const [searchResults, setSearchResults] = useState<TranscriptSearchResult[]>([]);
   const searchSequence = React.useRef(0);
@@ -100,18 +103,17 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 
   // Extract fetchMeetings as a reusable function
   const fetchMeetings = React.useCallback(async () => {
-    if (serverAddress) {
-      try {
-        const meetings = await invoke('api_get_meetings') as Array<{ id: string, title: string }>;
-        const transformedMeetings = meetings.map((meeting: any) => ({
-          id: meeting.id,
-          title: meeting.title
-        }));
-        setMeetings(transformedMeetings);
-      } catch (error) {
-        console.error('Error fetching meetings:', error);
-        setMeetings([]);
-      }
+    if (!serverAddress) return;
+    const request = ++meetingRequest.current;
+    try {
+      const rows = await invoke<CurrentMeeting[]>('api_get_meetings');
+      if (request !== meetingRequest.current) return;
+      setMeetings(rows.map(({ id, title }) => ({ id, title })));
+      setMeetingListState('ready');
+    } catch (error) {
+      if (request !== meetingRequest.current) return;
+      console.error('Error fetching sessions:', error);
+      setMeetingListState('error');
     }
   }, [serverAddress]);
 
@@ -275,6 +277,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
       doodleDate,
       toggleCollapse,
       meetings,
+      meetingListState,
       setMeetings,
       isMeetingActive,
       setIsMeetingActive,

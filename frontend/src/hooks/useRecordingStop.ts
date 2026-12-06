@@ -369,7 +369,7 @@ export function useRecordingStop(
           toast.success('Recording saved successfully!', {
             description: `${freshTranscripts.length} transcript segments saved.`,
             action: {
-              label: 'View Meeting',
+              label: 'View session',
               onClick: () => {
                 router.push(`/meeting-details?id=${meetingId}&source=${finalModel ? "call-helper" : "recording"}`);
               }
@@ -377,8 +377,6 @@ export function useRecordingStop(
             duration: 10000,
           });
 
-          // Leave the completed transcript in place until the next recording starts.
-          setStatus(RecordingStatus.IDLE);
         } catch (saveError) {
           console.error('Failed to save meeting to database:', saveError);
           setStatus(RecordingStatus.ERROR, saveError instanceof Error ? saveError.message : 'Unknown error');

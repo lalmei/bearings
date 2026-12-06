@@ -12,7 +12,7 @@ export type CallReply = {
 };
 export type CallNote = {
   key: string;
-  kind: 'Decision' | 'Commitment' | 'Open question' | 'Saved suggestion';
+  kind: 'Decision' | 'Commitment' | 'Open question' | 'Saved suggestion' | 'Starred line';
   text: string;
   at?: number;
   reply?: CallReply;
@@ -56,7 +56,7 @@ export function saveLiveCallNotes(recordingId: string, notes: CallNote[]) {
 export async function retainLiveCallNotes(recordingId: string | null, meetingId: string, transcripts: LiveCallTurn[]) {
   const key = recordingId ? noteStorageKey(recordingId) : null;
   const draft: CallNote[] = key ? JSON.parse(sessionStorage.getItem(key) ?? '[]') : [];
-  const notes = [...collectCallNotes(transcripts), ...draft.filter(note => note.kind === 'Saved suggestion')];
+  const notes = [...collectCallNotes(transcripts), ...draft.filter(note => note.kind === 'Saved suggestion' || note.kind === 'Starred line')];
   if (notes.length) {
     await invoke('call_helper_save_notes', { meetingId, notes });
   }

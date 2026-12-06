@@ -1,7 +1,17 @@
 'use client';
 
 import { Suspense, useState, useEffect, useRef } from 'react';
-import { RecordingControls } from '@/components/RecordingControls';
+import { Mic } from 'lucide-react';
+import Link from 'next/link';
+import { RecordingControls, type RecordingStartControl } from '@/components/RecordingControls';
+import { Button } from '@/components/ui/button';
+import { PermissionWarning } from '@/components/PermissionWarning';
+import { useIsLinux } from '@/hooks/usePlatform';
+import { AudioSourceDialog } from './_components/AudioSourceDialog';
+import { CompletedSessionReview } from './_components/CompletedSessionReview';
+import { SessionLibrary } from './_components/SessionLibrary';
+import { PlanSessionForm } from './_components/PlanSessionForm';
+import type { PlannedSession } from '@/lib/planned-sessions';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { usePermissionCheck } from '@/hooks/usePermissionCheck';
 import { useRecordingState, RecordingStatus } from '@/contexts/RecordingStateContext';
@@ -35,8 +45,9 @@ function MeetingWorkspace() {
   const { status, isStopping, isProcessing } = recordingState;
 
   // Hooks
-  const { hasMicrophone, isChecking } = usePermissionCheck();
-  const { setIsMeetingActive, refetchMeetings } = useSidebar();
+  const { hasMicrophone, hasSystemAudio, isChecking, checkPermissions } = usePermissionCheck();
+  const isLinux = useIsLinux();
+  const { setIsMeetingActive, refetchMeetings, currentMeeting } = useSidebar();
   const { modals, messages, showModal, hideModal } = useModalState(transcriptModelConfig);
   const { isRecordingDisabled, setIsRecordingDisabled } = useRecordingStateSync(isRecording, setIsRecordingState, setIsMeetingActive);
   const { handleRecordingStart } = useRecordingStart(isRecording, setIsRecordingState, showModal);
@@ -59,13 +70,26 @@ function MeetingWorkspace() {
   } = useTranscriptRecovery();
 
   const router = useRouter();
-  const setup = useSearchParams().get('setup') === '1';
-  const startedFromSetup = useRef(false);
+  const params = useSearchParams();
+  const setup = params.get('setup') === '1';
+  const planForm = params.get('setup') === 'plan';
+  const library = params.get('view') === 'library';
+  const librarySection = params.get('section');
+  const showHome = !library && !setup && !planForm && params.get('view') !== 'live' && !recordingState.isRecording && !isStopping && !isProcessing
+    && status !== RecordingStatus.SAVING && (params.get('view') === 'home' || status !== RecordingStatus.COMPLETED);
+  const startControl = useRef<RecordingStartControl>(null);
+  const [reviewedSession, setReviewedSession] = useState<string>();
+  const completedSession = status === RecordingStatus.COMPLETED && currentMeeting?.id !== 'intro-call' ? currentMeeting : null;
+  const showReview = Boolean(completedSession && completedSession.id !== reviewedSession && !library && !showHome && !setup && !planForm);
 
-  useEffect(() => {
-    if (setup && recordingState.isRecording && startedFromSetup.current) router.replace('/');
-    if (!setup) startedFromSetup.current = false;
-  }, [setup, recordingState.isRecording, router]);
+  const startDisabled = isRecordingDisabled || (!isChecking && !hasMicrophone);
+  const startUnavailable = startDisabled || recordingState.isRecording || recordingState.isStartingRecording
+    || Boolean(recordingState.pendingControl) || isStopping || isProcessing || status === RecordingStatus.SAVING;
+  const beginListening = () => {
+    if (recordingState.isRecording) router.replace('/?view=live');
+    else startControl.current?.start();
+  };
+  const startPlanned = (plan: PlannedSession) => startControl.current?.start(plan);
 
   // Startup recovery check
   useEffect(() => {
@@ -129,7 +153,7 @@ function MeetingWorkspace() {
             ? 'Transcripts and audio recovered'
             : 'Transcripts recovered (no audio available)',
           action: result.meetingId ? {
-            label: 'View Meeting',
+            label: 'View session',
             onClick: () => {
               router.push(`/meeting-details?id=${result.meetingId}`);
             }
@@ -191,29 +215,68 @@ function MeetingWorkspace() {
         onDelete={deleteRecoverableMeeting}
         onLoadPreview={loadMeetingTranscripts}
       />
-      <TranscriptPanel
-        isProcessingStop={isProcessingStop}
-        isStopping={isStopping}
-        setup={setup}
-        onBackFromSetup={() => router.replace('/')}
-        showModal={showModal}
-      />
-
+      {showHome && (
+        <div className="bearings-dashboard">
+          <h1>Home</h1>
+          <section aria-labelledby="bearings-start-title" className="bearings-start-card">
+            <div className="bearings-start-top">
+              <span>{recordingState.isStartingRecording ? 'Starting recording…' : 'Ready to listen'}</span>
+              <AudioSourceDialog />
+            </div>
+            <div className="bearings-start-message">
+              <span className="bearings-start-icon" aria-hidden="true"><Mic size={20} /></span>
+              <div>
+                <h2 id="bearings-start-title">Start a session</h2>
+                <p>Follow the conversation live. Keep notes and catch up when you lose your place.</p>
+              </div>
+            </div>
+            <Button type="button" className="bearings-start-button" disabled={startDisabled || recordingState.isStartingRecording}
+              onClick={beginListening}>Start listening</Button>
+            <Link href="/?view=live" className="bearings-helper-setup-link">Set up Call Helper</Link>
+          </section>
+          {!isChecking && !isLinux && <PermissionWarning hasMicrophone={hasMicrophone} hasSystemAudio={hasSystemAudio} onRecheck={checkPermissions} isRechecking={isChecking} />}
+          <SessionLibrary full={false} recording={false} startDisabled={startDisabled} onStart={beginListening} />
+        </div>
+      )}
+      {planForm && <PlanSessionForm />}
+      {library && (
+        <div className="bearings-dashboard bearings-dashboard-library">
+          {recordingState.isRecording && <Button type="button" variant="outline" onClick={beginListening}>Back to live session</Button>}
+          <SessionLibrary full recording={recordingState.isRecording} startDisabled={startUnavailable}
+            section={librarySection === 'planned' ? 'planned' : librarySection === 'past' ? 'past' : 'all'}
+            plannedId={params.get('plan')} onStart={beginListening} onStartPlanned={startPlanned} />
+        </div>
+      )}
+      <div className="bearings-live-surface" hidden={showHome || library || planForm}>
+        <TranscriptPanel
+          isProcessingStop={isProcessingStop}
+          isStopping={isStopping}
+          setup={setup}
+          onBackFromSetup={() => router.replace('/?view=live')}
+          onStartNow={beginListening}
+          startUnavailable={startUnavailable}
+          showModal={showModal}
+        />
+      </div>
+      {completedSession && <CompletedSessionReview key={completedSession.id} session={completedSession}
+        open={showReview} onClose={() => setReviewedSession(completedSession.id)} />}
       <div className="bearings-recording-dock">
         <StatusOverlays
           isProcessing={status === RecordingStatus.PROCESSING_TRANSCRIPTS && !recordingState.isRecording}
           isSaving={status === RecordingStatus.SAVING}
         />
         <RecordingControls
+          startControlRef={startControl}
           isRecording={recordingState.isRecording}
           onRecordingStop={(callApi = true) => handleRecordingStop(callApi)}
-          onRecordingStart={async () => {
-            startedFromSetup.current = setup;
-            await handleRecordingStart();
+          showPill={!library && !planForm && (!setup || recordingState.isRecording)}
+          onRecordingStart={async plan => {
+            const started = await handleRecordingStart(plan);
+            if (started && (setup || library)) router.replace('/?view=live');
           }}
           onStopInitiated={() => setIsStopping(true)}
           onTranscriptionError={(message) => showModal('errorAlert', message)}
-          isRecordingDisabled={isRecordingDisabled || (!isChecking && !hasMicrophone && !recordingState.isRecording)}
+          isRecordingDisabled={startDisabled && !recordingState.isRecording}
           isParentProcessing={isProcessingStop || status === RecordingStatus.SAVING}
         />
       </div>

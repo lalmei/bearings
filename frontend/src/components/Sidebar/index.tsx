@@ -3,52 +3,60 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { FileText, House, Pencil, Plus, Search, Settings, SquarePen, Trash2, Upload, X } from 'lucide-react';
-import { invoke } from '@tauri-apps/api/core';
-import { toast } from 'sonner';
-import { useSidebar, type CurrentMeeting } from './SidebarProvider';
+import { CalendarDays, FileText, History, House, LibraryBig, Plus, Search, Settings, Upload, X } from 'lucide-react';
+import { useSidebar } from './SidebarProvider';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { useImportDialog } from '@/contexts/ImportDialogContext';
 import { useConfig } from '@/contexts/ConfigContext';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
+import { SavedSessionButtons, useSavedSessionActions } from '@/components/SavedSessionActions';
 import { SidebarPanel } from '@/components/ui/animated-icons';
+import { WorkspaceEmptyState } from '@/components/WorkspaceEmptyState';
+import {
+  LIBRARY_HREF, NEW_SESSION_HREF, PAST_SESSIONS_HREF, PLANNED_SESSIONS_HREF,
+  plannedSessionHref, usePlannedSessions,
+} from '@/lib/planned-sessions';
 import Logo from '../Logo';
 import packageInfo from '../../../package.json';
 import './sidebar.css';
-
-type MeetingAction = { type: 'rename' | 'delete'; meeting: CurrentMeeting };
 
 function SidebarNavigation() {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const {
-    isCollapsed, isNarrow, toggleCollapse, doodlePath, doodleDate, meetings, setMeetings,
-    currentMeeting, setCurrentMeeting, searchTranscripts, searchResults, isSearching,
+    isCollapsed, isNarrow, toggleCollapse, doodlePath, doodleDate, meetings,
+    setCurrentMeeting, searchTranscripts, searchResults, isSearching, meetingListState,
   } = useSidebar();
   const { isRecording, recordingId } = useRecordingState();
   const { meetingTitle, transcripts } = useTranscripts();
   const { openImportDialog } = useImportDialog();
   const { betaFeatures } = useConfig();
   const [query, setQuery] = useState('');
-  const [action, setAction] = useState<MeetingAction | null>(null);
-  const [title, setTitle] = useState('');
-  const [isSaving, setIsSaving] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const sidebarToggle = useRef<HTMLButtonElement>(null);
-  const actionTrigger = useRef<HTMLButtonElement | null>(null);
   const expandToSearch = useRef(false);
 
-  const setupOpen = pathname === '/' && params.get('setup') === '1';
+  const view = params.get('view');
+  const setup = params.get('setup');
+  const setupOpen = pathname === '/' && (setup === '1' || setup === 'plan');
+  const libraryOpen = pathname === '/' && view === 'library';
+  const section = libraryOpen ? params.get('section') : null;
   const toggleLabel = isCollapsed ? 'Show sidebar' : 'Hide sidebar';
   const detailId = pathname === '/meeting-details' ? params.get('id') : null;
+  const { dialog, openAction } = useSavedSessionActions(meeting => {
+    if (detailId === meeting.id) router.push(PAST_SESSIONS_HREF);
+  }, () => searchInput.current?.focus());
   const liveMeeting = isRecording
-    ? { id: recordingId ? `meeting-${recordingId}` : 'live-recording', title: meetingTitle || 'Current meeting' }
+    ? { id: recordingId ? `meeting-${recordingId}` : 'live-recording', title: meetingTitle || 'Current session' }
     : null;
   const ordered = liveMeeting ? [liveMeeting, ...meetings.filter(m => m.id !== liveMeeting.id)] : meetings;
   // api_get_meetings orders persisted meetings by creation time, newest first.
   const needle = query.trim().toLocaleLowerCase();
+  const plans = usePlannedSessions(Boolean(needle) && !isCollapsed);
+  const matchingPlans = needle && plans.status === 'ready'
+    ? plans.sessions.filter(plan => plan.title.toLocaleLowerCase().includes(needle))
+    : [];
   const liveId = liveMeeting?.id;
   const matches = useMemo(() => {
     const excerpts = new Map<string, string>();
@@ -67,11 +75,9 @@ function SidebarNavigation() {
     }
     return excerpts;
   }, [searchResults, transcripts, needle, liveId, recordingId]);
-  const visible = (meeting: CurrentMeeting) => !needle || matches.has(meeting.id) || meeting.title.toLocaleLowerCase().includes(needle);
-  const groups = [
-    { label: 'Recent', rows: ordered.slice(0, 3).filter(visible) },
-    { label: 'Earlier', rows: ordered.slice(3).filter(visible) },
-  ];
+  const matchingMeetings = needle ? ordered.filter(meeting =>
+    matches.has(meeting.id) || meeting.title.toLocaleLowerCase().includes(needle)) : [];
+  const searching = isSearching || plans.status === 'loading' || meetingListState === 'loading';
 
   useEffect(() => {
     if (expandToSearch.current && !isCollapsed) {
@@ -103,40 +109,6 @@ function SidebarNavigation() {
     void searchTranscripts(value.trim());
   }
 
-  function openAction(type: MeetingAction['type'], meeting: CurrentMeeting, trigger: HTMLButtonElement) {
-    actionTrigger.current = trigger;
-    setTitle(meeting.title);
-    setAction({ type, meeting });
-  }
-
-  async function confirmAction() {
-    if (!action || isSaving) return;
-    const { meeting, type } = action;
-    const newTitle = title.trim();
-    if (type === 'rename' && !newTitle) return;
-    setIsSaving(true);
-    try {
-      if (type === 'rename') {
-        await invoke('api_save_meeting_title', { meetingId: meeting.id, title: newTitle });
-        setMeetings(previous => previous.map(row => row.id === meeting.id ? { ...row, title: newTitle } : row));
-        if (currentMeeting?.id === meeting.id) setCurrentMeeting({ ...meeting, title: newTitle });
-        toast.success('Meeting title updated successfully');
-      } else {
-        await invoke('api_delete_meeting', { meetingId: meeting.id });
-        setMeetings(previous => previous.filter(row => row.id !== meeting.id));
-        if (detailId === meeting.id) {
-          setCurrentMeeting(null);
-          router.push('/');
-        }
-        toast.success('Meeting deleted successfully');
-      }
-      setAction(null);
-    } catch (error) {
-      toast.error(type === 'rename' ? 'Failed to update meeting title' : 'Failed to delete meeting', { description: String(error) });
-    } finally {
-      setIsSaving(false);
-    }
-  }
 
   return (
     <>
@@ -167,14 +139,14 @@ function SidebarNavigation() {
             <div className="bearings-side-top">
               <Logo isCollapsed={isCollapsed} doodlePath={doodlePath} doodleDate={doodleDate} />
               {isCollapsed ? (
-                <button type="button" className="bearings-side-link" aria-label="Search meeting content"
-                  title="Search meeting content" onClick={openSidebarSearch}>
+                <button type="button" className="bearings-side-link" aria-label="Search library"
+                  title="Search library" onClick={openSidebarSearch}>
                   <Search aria-hidden="true" />
                 </button>
               ) : (
                 <div className="bearings-side-search">
                   <Search aria-hidden="true" />
-                  <input ref={searchInput} type="search" aria-label="Search meeting content" placeholder="Search meeting content…" value={query}
+                  <input ref={searchInput} type="search" aria-label="Search library" placeholder="Search library…" value={query}
                     onChange={event => changeSearch(event.target.value)}
                     onKeyDown={event => {
                       if (event.key === 'Escape' && query) {
@@ -191,65 +163,84 @@ function SidebarNavigation() {
                 </div>
               )}
             </div>
-            <nav className="bearings-side-nav" aria-label="Meetings">
-              <Link className="bearings-side-link" href="/" aria-label="Home" title={isCollapsed ? 'Home' : undefined}
-                aria-current={pathname === '/' && !setupOpen && !liveMeeting ? 'page' : undefined} onClick={closeNarrowSidebar}>
+            <nav className="bearings-side-nav" aria-label="Bearings">
+              <Link className="bearings-side-link" href="/?view=home" aria-label="Home" title={isCollapsed ? 'Home' : undefined}
+                aria-current={pathname === '/' && !setupOpen && !libraryOpen && view !== 'live' && !liveMeeting ? 'page' : undefined} onClick={closeNarrowSidebar}>
                 <House aria-hidden="true" />{!isCollapsed && 'Home'}
               </Link>
-              <Link className="bearings-side-link bearings-side-new" href="/?setup=1" aria-label="New Meeting" title={isCollapsed ? 'New Meeting' : undefined}
+              <Link className="bearings-side-link bearings-side-new" href={NEW_SESSION_HREF} aria-label="New Session" title={isCollapsed ? 'New Session' : undefined}
                 aria-current={setupOpen ? 'page' : undefined} onClick={closeNarrowSidebar}>
-                <Plus aria-hidden="true" />{!isCollapsed && 'New Meeting'}
+                <Plus aria-hidden="true" />{!isCollapsed && 'New Session'}
               </Link>
               {betaFeatures.importAndRetranscribe && (
                 <button type="button" className="bearings-side-link" aria-label="Import Audio" title={isCollapsed ? 'Import Audio' : undefined} onClick={() => openImportDialog()}>
                   <Upload aria-hidden="true" />{!isCollapsed && 'Import Audio'}
                 </button>
               )}
-              {isCollapsed && (
-                <button type="button" className="bearings-side-link" aria-label="Meeting Notes" title="Meeting Notes"
-                  onClick={openSidebarSearch}>
-                  <SquarePen aria-hidden="true" />
-                </button>
-              )}
+              <Link href={LIBRARY_HREF} className="bearings-side-link bearings-library-link" aria-label="Library"
+                title={isCollapsed ? 'Library' : undefined} aria-current={libraryOpen && (!section || isCollapsed) ? 'page' : undefined} onClick={closeNarrowSidebar}>
+                <LibraryBig aria-hidden="true" />{!isCollapsed && 'Library'}
+              </Link>
               {!isCollapsed && (
-                <>
-                  <h2 className="bearings-side-heading"><SquarePen aria-hidden="true" />Meeting Notes</h2>
-                  <div className="bearings-side-list" aria-busy={isSearching}>
-                    {groups.filter(group => group.rows.length > 0).map(group => (
-                      <section key={group.label} aria-label={group.label}>
-                        <h3>{group.label}</h3>
-                        <ul>
-                          {group.rows.map(meeting => {
-                            const live = meeting === liveMeeting;
-                            const snippet = needle && matches.get(meeting.id);
-                            return (
-                              <li key={meeting.id} className="bearings-side-row">
-                                <Link className="bearings-side-link" href={live ? '/' : `/meeting-details?id=${encodeURIComponent(meeting.id)}`}
-                                  aria-current={(live ? pathname === '/' && !setupOpen : detailId === meeting.id) ? 'page' : undefined}
-                                  onClick={() => { if (!live) setCurrentMeeting(meeting); closeNarrowSidebar(); }}>
-                                  <FileText aria-hidden="true" /><span>{meeting.title}</span>
-                                  {live && <span className="bearings-side-live" role="img" aria-label="Recording" />}
-                                </Link>
-                                {!live && (
-                                  <div className="bearings-side-actions">
-                                    <button type="button" className="bearings-side-icon" aria-label={`Rename ${meeting.title}`} title="Rename"
-                                      onClick={event => openAction('rename', meeting, event.currentTarget)}><Pencil aria-hidden="true" /></button>
-                                    <button type="button" className="bearings-side-icon bearings-side-delete" aria-label={`Delete ${meeting.title}`} title="Delete"
-                                      onClick={event => openAction('delete', meeting, event.currentTarget)}><Trash2 aria-hidden="true" /></button>
-                                  </div>
-                                )}
-                                {snippet && <p className="bearings-side-match">{snippet}</p>}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </section>
+                <div className="bearings-side-sublinks" role="group" aria-label="Library sections">
+                  <Link className="bearings-side-link" href={PLANNED_SESSIONS_HREF}
+                    aria-current={section === 'planned' ? 'page' : undefined} onClick={closeNarrowSidebar}>
+                    <CalendarDays aria-hidden="true" />Planned
+                  </Link>
+                  <Link className="bearings-side-link" href={PAST_SESSIONS_HREF}
+                    aria-current={section === 'past' ? 'page' : undefined} onClick={closeNarrowSidebar}>
+                    <History aria-hidden="true" />Past Sessions
+                  </Link>
+                </div>
+              )}
+              {liveMeeting && (!needle || isCollapsed) && (
+                <Link className="bearings-side-link" href="/?view=live" aria-label="Live Session"
+                  title={isCollapsed ? 'Live Session' : undefined} onClick={closeNarrowSidebar}
+                  aria-current={pathname === '/' && !setupOpen && !libraryOpen ? 'page' : undefined}>
+                  <span className="bearings-side-live" role="img" aria-label="Recording" />
+                  {!isCollapsed && 'Live Session'}
+                </Link>
+              )}
+              {!isCollapsed && needle && (
+                <section className="bearings-side-list" aria-label="Search results" aria-busy={searching}>
+                  <h3>Search results</h3>
+                  <ul>
+                    {matchingPlans.map(plan => (
+                      <li key={plan.id}>
+                        <Link className="bearings-side-link" href={plannedSessionHref(plan.id)} onClick={closeNarrowSidebar}>
+                          <CalendarDays aria-hidden="true" /><span>{plan.title}</span>
+                        </Link>
+                      </li>
                     ))}
-                    {groups.every(group => !group.rows.length) && (
-                      <p role="status" className="bearings-side-empty">{isSearching ? 'Searching…' : needle ? 'No matching meetings.' : 'No meetings yet.'}</p>
-                    )}
-                  </div>
-                </>
+                    {matchingMeetings.map(meeting => {
+                      const live = meeting === liveMeeting;
+                      const snippet = matches.get(meeting.id);
+                      return (
+                        <li key={meeting.id} className="bearings-side-row">
+                          <Link className="bearings-side-link" href={live ? '/?view=live' : `/meeting-details?id=${encodeURIComponent(meeting.id)}`}
+                            aria-current={(live ? pathname === '/' && !setupOpen && !libraryOpen : detailId === meeting.id) ? 'page' : undefined}
+                            onClick={() => { if (!live) setCurrentMeeting(meeting); closeNarrowSidebar(); }}>
+                            <FileText aria-hidden="true" /><span>{meeting.title}</span>
+                            {live && <span className="bearings-side-live" role="img" aria-label="Recording" />}
+                          </Link>
+                          {!live && <SavedSessionButtons meeting={meeting} openAction={openAction} />}
+                          {snippet && <p className="bearings-side-match">{snippet}</p>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {!matchingPlans.length && !matchingMeetings.length && (
+                    searching ? <p role="status" className="bearings-side-empty">Searching…</p> : (
+                      <div aria-live="polite">
+                        <WorkspaceEmptyState compact icon={Search} title="No matches" description="Try a different search."
+                          actions={<button type="button" className="bearings-chrome-button" onClick={() => {
+                            changeSearch('');
+                            searchInput.current?.focus();
+                          }}>Clear search</button>} />
+                      </div>
+                    )
+                  )}
+                </section>
               )}
             </nav>
             <footer className="bearings-side-footer">
@@ -263,30 +254,7 @@ function SidebarNavigation() {
         </div>
       </div>
 
-      <Dialog open={Boolean(action)} onOpenChange={open => { if (!open && !isSaving) setAction(null); }}>
-        <DialogContent className="bearings-side-dialog" onCloseAutoFocus={event => {
-          event.preventDefault();
-          const target = actionTrigger.current;
-          if (target?.isConnected) target.focus();
-          else searchInput.current?.focus();
-        }}>
-          <DialogTitle>{action?.type === 'delete' ? 'Delete meeting?' : 'Edit Meeting Title'}</DialogTitle>
-          <form onSubmit={event => { event.preventDefault(); void confirmAction(); }}>
-            {action?.type === 'delete' ? (
-              <DialogDescription>Delete “{action.meeting.title}” and its associated data? This action cannot be undone.</DialogDescription>
-            ) : (
-              <label>Meeting title<input value={title} onChange={event => setTitle(event.target.value)} autoFocus required /></label>
-            )}
-            <DialogFooter>
-              <button type="button" disabled={isSaving} onClick={() => setAction(null)}>Cancel</button>
-              <button type="submit" className="bearings-side-confirm" data-danger={action?.type === 'delete'}
-                disabled={isSaving || (action?.type === 'rename' && !title.trim())}>
-                {action?.type === 'delete' ? 'Delete' : 'Save'}
-              </button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {dialog}
     </>
   );
 }

@@ -86,7 +86,7 @@ export function SummaryGeneratorButtonGroup({
         <Button
           variant="outline"
           size="sm"
-          className="bg-gradient-to-r from-red-50 to-orange-50 hover:from-red-100 hover:to-orange-100 border-red-200 px-3 gap-2"
+          className="border-destructive/45 bg-destructive/10 px-3 text-destructive hover:bg-destructive/20 hover:text-destructive"
           onClick={() => {
             onStopGeneration();
           }}
@@ -99,7 +99,7 @@ export function SummaryGeneratorButtonGroup({
         <Button
           variant="outline"
           size="sm"
-          className="bg-gradient-to-r from-blue-50 to-purple-50 hover:from-blue-100 hover:to-purple-100 border-blue-200 px-3 gap-2"
+          className="border-primary/35 bg-secondary px-3 text-primary hover:bg-accent hover:text-primary"
           onClick={() => {
             void onGenerateSummary(customPrompt);
           }}

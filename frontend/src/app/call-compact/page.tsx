@@ -114,7 +114,7 @@ export default function CompactCallHelper() {
         )}
       </div>
       <footer className="shrink-0 border-t px-4 py-2.5">
-        <Button variant="outline" size="sm" className="bg-card shadow-none" onClick={() => invoke('call_helper_window', { compact: false }).catch(() => setError('Could not open the meeting window.'))}>Open meeting <ArrowUpRight size={14} aria-hidden="true" /></Button>
+        <Button variant="outline" size="sm" className="bg-card shadow-none" onClick={() => invoke('call_helper_window', { compact: false }).catch(() => setError('Could not open the meeting window.'))}>Open session <ArrowUpRight size={14} aria-hidden="true" /></Button>
         {error && <p role="status" className="mt-2 text-destructive">{error}</p>}
       </footer>
     </main>

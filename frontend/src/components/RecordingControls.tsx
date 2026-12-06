@@ -1,8 +1,9 @@
 'use client';
 
+import type { PlannedSession } from '@/lib/planned-sessions';
 import { appDataDir } from '@tauri-apps/api/path';
 import { AlertCircle, Mic, Pause, Play, Square, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -11,10 +12,16 @@ import { recordingService, type RecordingInputLevels } from '@/services/recordin
 import { transcriptService } from '@/services/transcriptService';
 import './recording-controls.css';
 
+export interface RecordingStartControl {
+  start: (plan?: PlannedSession) => void;
+}
+
 interface RecordingControlsProps {
+  startControlRef?: Ref<RecordingStartControl>;
   isRecording: boolean;
   onRecordingStop: (callApi: boolean) => void;
-  onRecordingStart: () => void | Promise<void>;
+  onRecordingStart: (plan?: PlannedSession) => void | Promise<void>;
+  showPill?: boolean;
   onTranscriptionError?: (message: string) => void;
   onStopInitiated?: () => void;
   isRecordingDisabled: boolean;
@@ -86,7 +93,7 @@ export function RecordingPauseButton() {
 
 export function RecordingControls({
   isRecording, onRecordingStop, onRecordingStart, onTranscriptionError,
-  onStopInitiated, isRecordingDisabled, isParentProcessing,
+  onStopInitiated, isRecordingDisabled, isParentProcessing, startControlRef, showPill = true,
 }: RecordingControlsProps) {
   const { isPaused, isStartingRecording, isStopping, isSaving, activeDuration, audioInputs, recordingId,
     pendingControl, runControlAction } = useRecordingState();
@@ -119,10 +126,10 @@ export function RecordingControls({
     };
   }, []);
 
-  async function start() {
+  async function start(plan?: PlannedSession) {
     setDeviceError(null);
     try {
-      await onRecordingStart();
+      await onRecordingStart(plan);
     } catch (error) {
       setDeviceError(describeStartError(error));
     }
@@ -147,7 +154,11 @@ export function RecordingControls({
   const stopping = pendingControl === 'stop' || isStopping;
   const busy = Boolean(pendingControl) || starting || stopping || isParentProcessing || isSaving;
   const disabled = busy || (!isRecording && isRecordingDisabled);
-  const label = isRecording ? 'Stop recording' : 'Start recording';
+  const requestStart = (plan?: PlannedSession) => {
+    if (!disabled && !isRecording) void runControlAction('start', () => start(plan));
+  };
+  useImperativeHandle(startControlRef, () => ({ start: requestStart }));
+  const label = isRecording ? 'Stop recording' : 'Start listening';
   const seconds = Math.floor(activeDuration ?? 0);
   const elapsed = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
@@ -163,11 +174,12 @@ export function RecordingControls({
           </button>
         </Alert>
       )}
-      <div className="recording-pill" data-phase={!isRecording ? 'idle' : isPaused ? 'paused' : 'recording'}>
-        <button type="button" className="recording-primary" aria-label={label} title={label}
+      <div className="recording-pill" hidden={!showPill} data-phase={!isRecording ? 'idle' : isPaused ? 'paused' : 'recording'}>
+        <button type="button" id="bearings-recording-start" className="recording-primary" aria-label={label} title={label}
           aria-disabled={disabled} aria-busy={starting || stopping}
           onClick={() => {
-            if (!disabled) void runControlAction(isRecording ? 'stop' : 'start', isRecording ? stop : start);
+            if (isRecording && !disabled) void runControlAction('stop', stop);
+            else requestStart();
           }}>
           <Mic data-capture-icon="idle" aria-hidden="true" size={17} />
           <Square data-capture-icon="stop" aria-hidden="true" size={17} />

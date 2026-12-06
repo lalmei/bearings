@@ -89,7 +89,7 @@ for (const message of [
         onRecordingStart={() => { throw new Error(message); }}
         isRecordingDisabled={false} isParentProcessing={false} />);
     });
-    await act(async () => { renderer!.root.findByProps({ 'aria-label': 'Start recording' }).props.onClick(); });
+    await act(async () => { renderer!.root.findByProps({ 'aria-label': 'Start listening' }).props.onClick(); });
     expect(JSON.stringify(renderer!.toJSON())).toContain(message);
   });
 }
@@ -135,7 +135,7 @@ test('capture keeps one button as native levels, elapsed time and pause state ch
     expect(button.props['aria-disabled']).toBe(false);
     await act(async () => { renderer!.update(render(false)); });
     expect(renderer!.root.findByType('button')).toBe(button);
-    expect(button.props['aria-label']).toBe('Start recording');
+    expect(button.props['aria-label']).toBe('Start listening');
   } finally {
     isPaused = false;
     audioInputs = undefined;

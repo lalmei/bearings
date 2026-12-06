@@ -29,7 +29,7 @@ type Request = NonNullable<ReturnType<typeof prepareCallTurn>> & { key: string; 
 type CallHelperView = 'reply' | 'notes' | 'recap';
 
 export function CallHelper({
-  onHighlight, view, setView, inlineReplyAnchor, materialsAnchor, notesAnchor,
+  onHighlight, view, setView, inlineReplyAnchor, materialsAnchor, notesAnchor, starredNotes,
 }: {
   onHighlight: (highlight: CallHighlight | null) => void;
   view: CallHelperView;
@@ -37,6 +37,7 @@ export function CallHelper({
   inlineReplyAnchor?: HTMLDivElement | null;
   materialsAnchor: HTMLDivElement | null;
   notesAnchor: HTMLElement | null;
+  starredNotes?: CallNote[];
 }) {
   const { transcripts: allTranscripts } = useTranscripts();
   const { isRecording, isPaused, isStopping, recordingId } = useRecordingState();
@@ -203,10 +204,10 @@ export function CallHelper({
     setChecking(null);
   }, [isPaused]);
 
-  const notes = useMemo(() => [...collectCallNotes(transcripts), ...saved], [transcripts, saved]);
+  const notes = useMemo(() => [...collectCallNotes(transcripts), ...saved, ...(starredNotes ?? [])], [transcripts, saved, starredNotes]);
 
   useEffect(() => {
-    if (!recording || !currentMeetingId || !notes.length) return;
+    if (!recording || !currentMeetingId) return;
     saveLiveCallNotes(currentMeetingId, notes);
   }, [recording, currentMeetingId, notes]);
 
