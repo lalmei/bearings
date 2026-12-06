@@ -16,22 +16,22 @@ Use **Preview audio** to switch between microphone-only, system-only, simultaneo
 
 ## Sidebar visual reference
 
-The [shared Sidebar](../../frontend/src/components/Sidebar/index.tsx) stays mounted across the main window's pages. The [interactive Call Helper prototype](bearings-call-helper-mock.html) illustrates the call workflow with fictional meetings and sample transcript matches. Use the layout below for the shared navigation.
+The [shared Sidebar](../../frontend/src/components/Sidebar/index.tsx) stays mounted across the main window's pages. The [interactive Call Helper prototype](bearings-call-helper-mock.html) illustrates the recording workflow with sample data. The table describes the current shared navigation.
 
 | State | Visual target |
 | --- | --- |
-| Expanded desktop | 244 px wide with 12 px horizontal insets and a 1 px divider. Use a neutral surface, the 24 px Bearings mark beside the wordmark, a 36 px search field and navigation rows, and an indigo-tinted selected row. Order is brand, search, Home, **+ New Meeting**, Meeting Notes with Recent and Earlier, then the footer. |
-| Footer | Anchor the footer beneath the scrollable meeting list. Show Import Audio when its feature is enabled, then Settings, Send Feedback, and the version. |
-| New Meeting | Keep the plus action visible above search results. Use a near-black button with a white label in both appearances, including the plus-only rail button. Open meeting setup and use the floating microphone button to start recording. If a recording is active, show its current controls and let Back to call restore the prior view. |
-| Recent and Earlier | Use the existing meeting list sorted newest first. Show the first three in Recent and the remainder in Earlier, with each meeting listed once. Search both groups and hide a group when it has no visible matches. |
-| Meeting row | Show the file icon, title, current-page treatment, and an active-recording dot where applicable. Reserve space for Rename and Delete so the title stays in place when actions appear on hover, keyboard focus, or touch. Show a transcript excerpt only for a matching query. Include the empty-search state. |
+| Expanded desktop | 244 px wide with 12 px horizontal insets and a 1 px divider. Use a neutral surface, the 24 px Bearings mark beside the wordmark, a 36 px search field and navigation rows, and an indigo-tinted selected row. Order is brand, search, Home, **New Session**, **Import Audio** when enabled, then **Library** with **Planned** and **Past Sessions** underneath. |
+| Footer | Anchor Settings and the app version beneath navigation and any search results. |
+| New Session | Keep the near-black plus action visible above search results. **Start Now** uses the standard recording controls. **Plan for Later** saves a name and optional date in the local Library. During recording, **Live Session** returns to the active session. |
+| Library | **Planned** lists saved plans by date, with undated plans at the end. **Past Sessions** lists saved recordings and imports, newest first. A plan moves to Past Sessions after its recording or recovered transcript is saved. |
+| Search | Show matching plan titles, saved session titles and transcript excerpts, and matches from the active recording. Rename and Delete remain available for saved sessions in Library and the sidebar search results. |
 | Toggle | Center a 34 px circular button on the sidebar's right edge. The panel icon's divider slides left as the sidebar closes and returns as it opens. Move the button with the edge over the same 270 ms. Honor reduced motion. Use **Hide sidebar** and **Show sidebar** for the accessible labels. |
-| Collapsed | Use a 64 px rail. Keep About, Search, Home, New Meeting, Meeting Notes, and footer actions reachable through labeled icon controls. Search and Meeting Notes reopen the full sidebar. |
+| Collapsed | Use a 64 px rail. Keep About, Search, Home, New Session, Library, and Settings reachable through labeled icon controls. Search reopens the full sidebar. Library opens both sections in the workspace. |
 | Narrow | At 580 px or less, start with a 56 px rail. Expand over the workspace and allow Escape or a click outside the sidebar to close it. Measure the reply breakpoint from the available workspace width. |
 
 The main window starts at the page content. Keep Bearings branding in the sidebar, **Compact** beside the meeting title, and **Appearance** in Settings.
 
-Check the built app against the mock at the same sidebar width and recording state. Compare expanded recording, expanded idle, keyboard focus on a meeting row, title and transcript matches, an empty search, the rail, and narrow open/closed states. Verify that sidebar navigation leaves the active recording running and that opening or closing navigation preserves the call controls.
+Check both New Session actions, the expanded Library links, and access from the rail. Verify that a failed recording start keeps the plan available, that saving the session moves it to Past Sessions, and that sidebar navigation leaves an active recording running.
 
 ## Floating recording control
 
