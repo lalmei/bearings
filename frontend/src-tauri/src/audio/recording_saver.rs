@@ -135,10 +135,11 @@ impl RecordingSaver {
     ///
     /// # Arguments
     /// * `auto_save` - If true, creates checkpoints and enables saving. If false, audio chunks are discarded.
-    pub fn start_accumulation(
+    pub fn start_accumulation<R: Runtime>(
         &mut self,
         auto_save: bool,
         mut receiver: mpsc::UnboundedReceiver<AudioChunk>,
+        app: AppHandle<R>,
     ) {
         if auto_save {
             info!("Initializing incremental audio saver for recording (auto-save ENABLED)");
@@ -196,7 +197,9 @@ impl RecordingSaver {
                     if let Some(saver_arc) = &incremental_saver_arc {
                         let mut saver_guard = saver_arc.lock().await;
                         if saver_guard.add_chunk(chunk).is_err() {
-                            error!("Failed to add chunk to incremental saver");
+                            error!("Audio checkpoint failed; stopping audio saves for this recording");
+                            let _ = app.emit("recording-storage-error",
+                                "Bearings stopped saving audio. Check free disk space and recording folder access before starting a new recording. Live captions can continue.");
                         }
                     } else {
                         error!("Incremental saver not available while accumulating");
