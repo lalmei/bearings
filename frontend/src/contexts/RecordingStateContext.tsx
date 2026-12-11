@@ -269,6 +269,13 @@ export function RecordingStateProvider({ children }: { children: React.ReactNode
   }, []);
 
   useEffect(() => {
+    const listener = listen<string>('recording-storage-error', ({ payload }) => {
+      toast.error(payload, { duration: Infinity, closeButton: true });
+    });
+    return () => { void listener.then(unlisten => unlisten()).catch(console.error); };
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | undefined;
     listen<{ error: boolean; message: string }>('linux-audio-notice', ({ payload }) => {
