@@ -16,32 +16,48 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-/// Global flag to track if retranscription is in progress
-static RETRANSCRIPTION_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
-
-/// Global flag to signal cancellation
+// Automatic passes queue in arrival order. Manual requests still fail fast.
+static JOB: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static RETRANSCRIPTION_CANCELLED: AtomicBool = AtomicBool::new(false);
+static WAKE_FINAL_PASS: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
-/// RAII guard for RETRANSCRIPTION_IN_PROGRESS flag
-/// Ensures flag is cleared even if retranscription panics or returns early
-struct RetranscriptionGuard;
-
-impl RetranscriptionGuard {
-    /// Create guard and set flag atomically
-    fn acquire() -> Result<Self, String> {
-        if RETRANSCRIPTION_IN_PROGRESS
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .is_err()
-        {
-            return Err("Retranscription already in progress".to_string());
-        }
-        Ok(RetranscriptionGuard)
-    }
+async fn queue_final_pass() -> tokio::sync::MutexGuard<'static, ()> {
+    let guard = JOB.lock().await;
+    RETRANSCRIPTION_CANCELLED.store(false, Ordering::SeqCst);
+    guard
 }
 
-impl Drop for RetranscriptionGuard {
-    fn drop(&mut self) {
-        RETRANSCRIPTION_IN_PROGRESS.store(false, Ordering::SeqCst);
+pub(super) fn recording_finished() {
+    WAKE_FINAL_PASS.notify_waiters();
+}
+
+const SNAPSHOT: &str = "SELECT id, transcript, speaker_label FROM transcripts WHERE meeting_id = ? ORDER BY id";
+type Snapshot = Vec<(String, String, Option<String>)>;
+
+enum Pass {
+    Manual,
+    Automatic(Snapshot),
+}
+
+// Check under the same lock both start commands use, but never hold it during
+// background inference. Subscribe first so a stop or cancellation cannot be lost.
+async fn wait_for_idle(engine: Option<&WhisperEngine>) -> Result<()> {
+    loop {
+        let wake = WAKE_FINAL_PASS.notified();
+        let recording = {
+            let _guard = super::common::acquire_engine_lifecycle_lock().await;
+            super::recording_commands::is_recording().await
+        };
+        if RETRANSCRIPTION_CANCELLED.load(Ordering::SeqCst) {
+            return Err(anyhow!("Retranscription cancelled"));
+        }
+        if !recording {
+            return Ok(());
+        }
+        if let Some(engine) = engine {
+            engine.unload_model().await;
+        }
+        wake.await;
     }
 }
 
@@ -79,16 +95,18 @@ pub struct RetranscriptionError {
 
 /// Check if retranscription is currently in progress
 pub fn is_retranscription_in_progress() -> bool {
-    RETRANSCRIPTION_IN_PROGRESS.load(Ordering::SeqCst)
+    JOB.try_lock().is_err()
 }
 
 /// Cancel ongoing retranscription
 pub fn cancel_retranscription() {
     RETRANSCRIPTION_CANCELLED.store(true, Ordering::SeqCst);
+    WAKE_FINAL_PASS.notify_waiters();
 }
 
 /// Start retranscription of a meeting's audio
-pub async fn start_retranscription<R: Runtime>(
+async fn start_retranscription<R: Runtime>(
+    pass: Pass,
     app: AppHandle<R>,
     meeting_id: String,
     meeting_folder_path: String,
@@ -96,28 +114,26 @@ pub async fn start_retranscription<R: Runtime>(
     model: Option<String>,
     provider: Option<String>,
 ) -> Result<RetranscriptionResult> {
-    // Acquire guard - ensures flag is cleared even on panic/early return
-    let _guard = RetranscriptionGuard::acquire().map_err(|e| anyhow!(e))?;
-
-    // Reset cancellation flag
-    RETRANSCRIPTION_CANCELLED.store(false, Ordering::SeqCst);
-
+    let automatic = matches!(pass, Pass::Automatic(_));
     let use_parakeet = provider.as_deref() == Some("parakeet");
-    let result = {
-        // Share the recording-start lock while a batch can load/change the live engine.
-        let _engine_guard = super::common::acquire_engine_lifecycle_lock().await;
-        if super::recording_commands::is_recording().await {
-            Err(anyhow!("Wait until the recording has stopped before retranscribing"))
-        } else {
-            run_retranscription(app.clone(), meeting_id.clone(), meeting_folder_path, language, model, provider).await
-        }
+    let job = run_retranscription(
+        app.clone(), meeting_id.clone(), meeting_folder_path, language, model, provider, pass,
+    );
+    let result = if automatic {
+        // The private engine drops with the job. Never unload the live model.
+        job.await
+    } else {
+        let result = {
+            let _guard = super::common::acquire_engine_lifecycle_lock().await;
+            if super::recording_commands::is_recording().await {
+                Err(anyhow!("Wait until the recording has stopped before retranscribing"))
+            } else {
+                job.await
+            }
+        };
+        super::common::unload_engine_after_batch(use_parakeet).await;
+        result
     };
-
-    // Unload the engine after the batch job (success, failure, or cancellation)
-    super::common::unload_engine_after_batch(use_parakeet).await;
-
-    // Guard will automatically clear flag on drop
-    // No need for manual: RETRANSCRIPTION_IN_PROGRESS.store(false, Ordering::SeqCst);
 
     match &result {
         Ok(res) => {
@@ -177,6 +193,38 @@ pub(super) fn find_audio_file(folder: &Path) -> Result<PathBuf> {
     Err(anyhow!("No audio file found in: {}", folder.display()))
 }
 
+// Both model loading and inference call synchronous native code. A private
+// context lets live capture start even in the middle of a long Whisper segment.
+async fn transcribe_final_segment(
+    engine: &Arc<WhisperEngine>,
+    model: &str,
+    samples: Vec<f32>,
+    language: Option<String>,
+) -> Result<(String, f32)> {
+    loop {
+        wait_for_idle(Some(engine)).await?;
+        if engine.is_model_loaded().await {
+            break;
+        }
+        let worker = engine.clone();
+        let model = model.to_owned();
+        let runtime = tokio::runtime::Handle::current();
+        tokio::task::spawn_blocking(move || {
+            runtime.block_on(async {
+                worker.discover_models().await?;
+                worker.load_model(&model).await
+            })
+        }).await??;
+        // A recording may have started while the weights were loading.
+    }
+    let worker = engine.clone();
+    let runtime = tokio::runtime::Handle::current();
+    let (text, confidence, _) = tokio::task::spawn_blocking(move || {
+        runtime.block_on(worker.transcribe_audio_with_confidence(samples, language))
+    }).await??;
+    Ok((text, confidence))
+}
+
 /// Internal function to run retranscription
 async fn run_retranscription<R: Runtime>(
     app: AppHandle<R>,
@@ -185,15 +233,20 @@ async fn run_retranscription<R: Runtime>(
     language: Option<String>,
     model: Option<String>,
     provider: Option<String>,
+    pass: Pass,
 ) -> Result<RetranscriptionResult> {
     let folder_path = PathBuf::from(&meeting_folder_path);
     let audio_path = find_audio_file(&folder_path)?;
     let app_state = app.try_state::<AppState>().ok_or_else(|| anyhow!("App state not available"))?;
     let pool = app_state.db_manager.pool();
-    // Never overwrite edits or speaker labels made while the new pass is running.
-    const SNAPSHOT: &str = "SELECT id, transcript, speaker_label FROM transcripts WHERE meeting_id = ? ORDER BY id";
-    let original: Vec<(String, String, Option<String>)> = sqlx::query_as(SNAPSHOT)
-        .bind(&meeting_id).fetch_all(pool).await?;
+    let automatic = matches!(pass, Pass::Automatic(_));
+    let original: Snapshot = match pass {
+        Pass::Automatic(original) => {
+            wait_for_idle(None).await?;
+            original
+        }
+        Pass::Manual => sqlx::query_as(SNAPSHOT).bind(&meeting_id).fetch_all(pool).await?,
+    };
 
     // Determine which provider to use (default to whisper)
     let use_parakeet = provider.as_deref() == Some("parakeet");
@@ -232,6 +285,10 @@ async fn run_retranscription<R: Runtime>(
         return Err(anyhow!("Retranscription cancelled"));
     }
 
+    if automatic {
+        wait_for_idle(None).await?;
+    }
+
     // Convert to 16kHz mono format (CPU-intensive, run in blocking task)
     let audio_samples = tokio::task::spawn_blocking(move || {
         decoded.to_whisper_format()
@@ -245,6 +302,10 @@ async fn run_retranscription<R: Runtime>(
     // Check for cancellation
     if RETRANSCRIPTION_CANCELLED.load(Ordering::SeqCst) {
         return Err(anyhow!("Retranscription cancelled"));
+    }
+
+    if automatic {
+        wait_for_idle(None).await?;
     }
 
     // Use VAD to find natural speech boundaries (same approach as live transcription)
@@ -314,7 +375,10 @@ async fn run_retranscription<R: Runtime>(
     emit_progress(&app, &meeting_id, "transcribing", 25, "Loading transcription engine...");
 
     // Initialize the appropriate engine once (not per-segment)
-    let whisper_engine = if !use_parakeet {
+    let whisper_engine = if automatic {
+        let models = app.path().app_data_dir()?.join("models");
+        Some(Arc::new(WhisperEngine::new_with_models_dir(Some(models))?))
+    } else if !use_parakeet {
         Some(get_or_init_whisper(&app, model.as_deref()).await?)
     } else {
         None
@@ -331,7 +395,7 @@ async fn run_retranscription<R: Runtime>(
     const MAX_SEGMENT_SAMPLES: usize = 25 * 16000; // 25 seconds at 16kHz
 
     let mut processable_segments: Vec<crate::audio::vad::SpeechSegment> = Vec::new();
-    for segment in &speech_segments {
+    for segment in speech_segments {
         if segment.samples.len() > MAX_SEGMENT_SAMPLES {
             debug!(
                 "Splitting large segment ({:.0}ms, {} samples) at silence boundaries",
@@ -339,11 +403,11 @@ async fn run_retranscription<R: Runtime>(
                 segment.samples.len()
             );
 
-            let sub_segments = split_segment_at_silence(segment, MAX_SEGMENT_SAMPLES);
+            let sub_segments = split_segment_at_silence(&segment, MAX_SEGMENT_SAMPLES);
             debug!("Split into {} sub-segments", sub_segments.len());
             processable_segments.extend(sub_segments);
         } else {
-            processable_segments.push(segment.clone());
+            processable_segments.push(segment);
         }
     }
 
@@ -354,7 +418,7 @@ async fn run_retranscription<R: Runtime>(
     let mut all_transcripts: Vec<(String, f64, f64)> = Vec::new(); // (text, start_ms, end_ms)
     let mut total_confidence = 0.0f32;
 
-    for (i, segment) in processable_segments.iter().enumerate() {
+    for (i, segment) in processable_segments.into_iter().enumerate() {
         // Check for cancellation before each segment
         if RETRANSCRIPTION_CANCELLED.load(Ordering::SeqCst) {
             return Err(anyhow!("Retranscription cancelled"));
@@ -382,18 +446,22 @@ async fn run_retranscription<R: Runtime>(
             continue;
         }
 
-        // Transcribe this segment
-        let (text, conf) = if use_parakeet {
+        // Keep completed results and release the model while a live call has priority.
+        let (text, conf) = if automatic {
+            let engine = whisper_engine.as_ref().unwrap();
+            let model = model.as_deref().ok_or_else(|| anyhow!("Missing final pass model"))?;
+            transcribe_final_segment(engine, model, segment.samples, language.clone()).await?
+        } else if use_parakeet {
             let engine = parakeet_engine.as_ref().unwrap();
             let text = engine
-                .transcribe_audio(segment.samples.clone())
+                .transcribe_audio(segment.samples)
                 .await
                 .map_err(|e| anyhow!("Parakeet transcription failed on segment {}: {}", i, e))?;
             (text, 0.9f32)
         } else {
             let engine = whisper_engine.as_ref().unwrap();
             let (text, conf, _) = engine
-                .transcribe_audio_with_confidence(segment.samples.clone(), language.clone())
+                .transcribe_audio_with_confidence(segment.samples, language.clone())
                 .await
                 .map_err(|e| anyhow!("Whisper transcription failed on segment {}: {}", i, e))?;
             (text, conf)
@@ -414,6 +482,7 @@ async fn run_retranscription<R: Runtime>(
         }
     }
 
+    drop(whisper_engine);
     let transcribed_count = all_transcripts.len();
     let avg_confidence = if transcribed_count > 0 {
         total_confidence / transcribed_count as f32
@@ -446,7 +515,7 @@ async fn run_retranscription<R: Runtime>(
         .await
         .map_err(|e| anyhow!("Failed to start transaction: {}", e))?;
 
-    let current: Vec<(String, String, Option<String>)> = sqlx::query_as(SNAPSHOT)
+    let current: Snapshot = sqlx::query_as(SNAPSHOT)
         .bind(&meeting_id).fetch_all(&mut *tx).await?;
     if current != original {
         return Err(anyhow!("Transcript changed during processing; existing edits were kept"));
@@ -805,17 +874,17 @@ pub async fn start_retranscription_command<R: Runtime>(
     provider: Option<String>,
 ) -> Result<RetranscriptionStarted, String> {
 
-    // Check if retranscription is already in progress (guard will be acquired in start_retranscription)
-    if RETRANSCRIPTION_IN_PROGRESS.load(Ordering::SeqCst) {
-        return Err("Retranscription already in progress".to_string());
-    }
+    let guard = JOB.try_lock().map_err(|_| "Retranscription already in progress")?;
+    RETRANSCRIPTION_CANCELLED.store(false, Ordering::SeqCst);
 
     // Clone values for the spawned task
     let meeting_id_clone = meeting_id.clone();
 
     // Spawn the retranscription in a background task
     tauri::async_runtime::spawn(async move {
+        let _guard = guard;
         let result = start_retranscription(
+            Pass::Manual,
             app,
             meeting_id_clone,
             meeting_folder_path,
@@ -849,14 +918,22 @@ pub async fn call_helper_finalize<R: Runtime>(
     if !matches!(model.as_str(), "large-v3" | "large-v3-q5_0" | "large-v3-turbo" | "large-v3-turbo-q5_0") {
         return Err("An installed Whisper Large model is required".into());
     }
-    let meeting_folder_path = {
+    let (meeting_folder_path, original) = {
         let state = app.try_state::<AppState>().ok_or("Meeting storage is unavailable")?;
-        sqlx::query_scalar::<_, Option<String>>("SELECT folder_path FROM meetings WHERE id = ?")
+        let folder = sqlx::query_scalar::<_, Option<String>>("SELECT folder_path FROM meetings WHERE id = ?")
             .bind(&meeting_id).fetch_optional(state.db_manager.pool()).await
             .map_err(|_| "Could not check the saved meeting")?.flatten()
-            .ok_or("No saved audio folder for this meeting")?
+            .ok_or("No saved audio folder for this meeting")?;
+        // Include time spent queued in the edit protection window.
+        let original = sqlx::query_as(SNAPSHOT).bind(&meeting_id)
+            .fetch_all(state.db_manager.pool()).await.map_err(|_| "Could not read the saved transcript")?;
+        (folder, original)
     };
-    start_retranscription(app, meeting_id, meeting_folder_path, Some("auto".into()), Some(model), Some("whisper".into()))
+    let _guard = queue_final_pass().await;
+    start_retranscription(
+        Pass::Automatic(original), app, meeting_id, meeting_folder_path,
+        Some("auto".into()), Some(model), Some("whisper".into()),
+    )
         .await.map_err(|_| "Final pass could not complete. The saved transcript was kept.".into())
 }
 
@@ -877,17 +954,66 @@ pub async fn is_retranscription_in_progress_command() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::audio::recording_commands::simulated_recording;
+    use tokio::time::{timeout, Duration};
+
+    // Serialize tests that exercise the process-wide recording and cancellation flags.
+    static TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    #[tokio::test]
+    async fn live_recording_preempts_a_pass_and_the_next_pass_queues() {
+        let _test = TEST_LOCK.lock().await;
+        let first = queue_final_pass().await;
+        wait_for_idle(None).await.unwrap();
+        let live = timeout(Duration::from_secs(2), simulated_recording()).await.unwrap();
+        let mut resume = Box::pin(wait_for_idle(None));
+        let mut second = Box::pin(queue_final_pass());
+        // Poll both futures through their first suspension without dropping them.
+        assert!(timeout(Duration::from_millis(10), &mut resume).await.is_err());
+        assert!(timeout(Duration::from_millis(10), &mut second).await.is_err());
+        assert!(is_retranscription_in_progress());
+        drop(live);
+        timeout(Duration::from_secs(2), resume).await.unwrap().unwrap();
+        drop(first);
+        let _next = timeout(Duration::from_secs(2), second).await.unwrap();
+        wait_for_idle(None).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_paused_job_wakes_it_without_cancelling_the_next() {
+        let _test = TEST_LOCK.lock().await;
+        let first = queue_final_pass().await;
+        let live = simulated_recording().await;
+        let mut resume = Box::pin(wait_for_idle(None));
+        assert!(timeout(Duration::from_millis(10), &mut resume).await.is_err());
+        cancel_retranscription_command().await.unwrap();
+        assert!(timeout(Duration::from_secs(2), resume).await.unwrap().is_err());
+        drop(first);
+        let _next = queue_final_pass().await;
+        drop(live);
+        wait_for_idle(None).await.unwrap();
+    }
 
     #[tokio::test]
     #[ignore = "requires local Whisper Large weights and a synthetic audio fixture"]
     async fn call_helper_final_whisper_smoke() {
         let folder = PathBuf::from(std::env::var_os("BEARINGS_WHISPER_MODEL_DIR").unwrap());
         let audio = PathBuf::from(std::env::var_os("BEARINGS_SYNTHETIC_AUDIO").unwrap());
-        let engine = WhisperEngine::new_with_models_dir(Some(folder)).unwrap();
-        engine.discover_models().await.unwrap();
-        engine.load_model("large-v3-q5_0").await.unwrap();
+        let _test = TEST_LOCK.lock().await;
+        let _job = queue_final_pass().await;
+        let engine = Arc::new(WhisperEngine::new_with_models_dir(Some(folder)).unwrap());
         let samples = decode_audio_file(&audio).unwrap().to_whisper_format();
-        let text = engine.transcribe_audio(samples, Some("en".into())).await.unwrap();
+        let transcribe = || transcribe_final_segment(
+            &engine, "large-v3-q5_0", samples.clone(), Some("en".into()),
+        );
+        let (first, _) = transcribe().await.unwrap();
+        assert!(first.to_lowercase().contains("friday"));
+        let live = simulated_recording().await;
+        let mut next = Box::pin(transcribe());
+        assert!(timeout(Duration::from_millis(100), &mut next).await.is_err());
+        assert!(!engine.is_model_loaded().await);
+        drop(live);
+        let (text, _) = next.await.unwrap();
         let norm = text.to_lowercase();
         assert!(norm.contains("review") && norm.contains("friday"), "synthetic transcript: {text}");
         println!("Synthetic local Whisper transcript: {text}");
@@ -969,11 +1095,11 @@ mod tests {
         assert!(segments[1].id.starts_with("transcript-"));
     }
 
-    #[test]
-    fn test_cancellation_flag() {
+    #[tokio::test]
+    async fn test_cancellation_flag() {
+        let _test = TEST_LOCK.lock().await;
         // Reset flag to known state
         RETRANSCRIPTION_CANCELLED.store(false, Ordering::SeqCst);
-        RETRANSCRIPTION_IN_PROGRESS.store(false, Ordering::SeqCst);
 
         assert!(!is_retranscription_in_progress());
 

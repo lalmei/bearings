@@ -131,6 +131,24 @@ fn finalize_recording_start() {
     reset_speech_detected_flag(); // reset speech-detected emit latch for the new session
 }
 
+fn finalize_recording_stop() {
+    IS_RECORDING.store(false, Ordering::SeqCst);
+    super::retranscription::recording_finished();
+}
+
+#[cfg(test)]
+pub(super) async fn simulated_recording() -> impl Drop {
+    struct Live;
+    impl Drop for Live {
+        fn drop(&mut self) {
+            finalize_recording_stop();
+        }
+    }
+    let _guard = super::common::acquire_engine_lifecycle_lock().await;
+    finalize_recording_start();
+    Live
+}
+
 // Global recording manager and transcription task to keep them alive during recording
 static RECORDING_MANAGER: Mutex<Option<RecordingManager>> = Mutex::new(None);
 static TRANSCRIPTION_TASK: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
@@ -1173,7 +1191,7 @@ async fn stop_recording_for_session<R: Runtime>(
 
     // Set recording flag to false
     info!("🔍 Setting IS_RECORDING to false");
-    IS_RECORDING.store(false, Ordering::SeqCst);
+    finalize_recording_stop();
     // IS_RECORDING_STOPPING is cleared by _stopping_guard on scope exit.
 
     // Step 4.5: Prepare metadata for frontend (NO database save)
