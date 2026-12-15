@@ -51,8 +51,6 @@ export function useAutoScroll({
     const autoScrollRef = useRef(autoScroll);
     autoScrollRef.current = autoScroll;
 
-    // Track if user has manually scrolled (to disable auto-scroll temporarily)
-    const userScrolledRef = useRef(false);
     // Track if we're doing a programmatic scroll
     const isProgrammaticScrollRef = useRef(false);
     // Track previous segment count to detect new segments
@@ -74,7 +72,6 @@ export function useAutoScroll({
         if (scrollRef.current) {
             isProgrammaticScrollRef.current = true;
             scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-            userScrolledRef.current = false;
             setAutoScroll(true);
 
             // Reset the flag after a small delay to account for scroll event propagation
@@ -89,43 +86,17 @@ export function useAutoScroll({
         const container = scrollRef.current;
         if (!container) return;
 
-        let scrollTimeout: ReturnType<typeof setTimeout> | null = null;
-
+        // Record the reading position before a new, possibly tall caption changes
+        // scrollHeight. A late measurement would mistake that growth for a scroll up.
         const handleScroll = () => {
-            // Skip if this is a programmatic scroll
-            if (isProgrammaticScrollRef.current) {
-                return;
-            }
-
-            // Debounce scroll handling to prevent rapid state changes
-            if (scrollTimeout) {
-                clearTimeout(scrollTimeout);
-            }
-
-            scrollTimeout = setTimeout(() => {
-                // Check if user is near bottom
-                const nearBottom = isNearBottom();
-
-                if (nearBottom) {
-                    // User scrolled to bottom - re-enable auto-scroll
-                    userScrolledRef.current = false;
-                    setAutoScroll(true);
-                } else {
-                    // User scrolled away from bottom - disable auto-scroll
-                    userScrolledRef.current = true;
-                    setAutoScroll(false);
-                }
-            }, 100);
+            if (isProgrammaticScrollRef.current) return;
+            const follow = isNearBottom();
+            autoScrollRef.current = follow;
+            setAutoScroll(follow);
         };
 
         container.addEventListener("scroll", handleScroll, { passive: true });
-
-        return () => {
-            container.removeEventListener("scroll", handleScroll);
-            if (scrollTimeout) {
-                clearTimeout(scrollTimeout);
-            }
-        };
+        return () => container.removeEventListener("scroll", handleScroll);
     }, [isNearBottom, scrollRef]);
 
     // Auto-scroll to bottom when new segments arrive during recording
@@ -142,39 +113,24 @@ export function useAutoScroll({
         // Update the ref for next comparison
         prevSegmentCountRef.current = segmentCount;
 
-        // Only scroll if new segments arrived AND user is currently at bottom
-        // Check isNearBottom() immediately to avoid race conditions with the debounced scroll handler
-        if (hasNewSegments && autoScrollRef.current && isRecording && !isPaused && segmentCount > 0) {
-            // Check if user is at bottom RIGHT NOW before scrolling
-            const isCurrentlyAtBottom = isNearBottom();
-            if (!isCurrentlyAtBottom) {
-                // User has scrolled up - don't auto-scroll
-                return;
-            }
-
-            isProgrammaticScrollRef.current = true;
-
-            if (useVirtualization && virtualizer) {
-                // Use scrollToOffset with a large value to ensure we're at the bottom
-                const totalSize = virtualizer.getTotalSize();
-                virtualizer.scrollToOffset(totalSize + 1000, { align: "end" });
-
-                // Also set scrollTop directly as backup after virtualizer updates
-                setTimeout(() => {
-                    if (scrollRef.current) {
-                        scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-                    }
-                }, 50);
-            } else if (scrollRef.current) {
-                scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-            }
-
-            // Reset the flag after a longer delay for virtualization
-            setTimeout(() => {
-                isProgrammaticScrollRef.current = false;
-            }, 150);
+        if (segmentCount === 0) {
+            setAutoScroll(true);
+            return;
         }
-    }, [segments.length, isRecording, isPaused, useVirtualization, virtualizer, scrollRef, isNearBottom, disableAutoScroll]);
+        if (!hasNewSegments || !autoScrollRef.current || !isRecording || isPaused) return;
+
+        if (useVirtualization && virtualizer) {
+            virtualizer.scrollToIndex(segmentCount - 1, { align: "end" });
+            // Rows may change height on measurement. Respect any intervening scroll up.
+            const frame = requestAnimationFrame(() => {
+                if (autoScrollRef.current && scrollRef.current) {
+                    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+                }
+            });
+            return () => cancelAnimationFrame(frame);
+        }
+        if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }, [segments.length, isRecording, isPaused, useVirtualization, virtualizer, scrollRef, disableAutoScroll]);
 
     // Auto-scroll to active segment (when clicking on search results, etc.)
     useEffect(() => {

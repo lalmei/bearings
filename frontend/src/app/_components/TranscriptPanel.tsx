@@ -205,7 +205,6 @@ export function TranscriptPanel({
               onOpenHighlight={openReply}
               onRenameSpeaker={isRecording ? openSpeakerRename : undefined}
               inlineReplyRef={narrow ? setInlineReplyAnchor : undefined}
-              enableStreaming={isRecording}
               disableAutoScroll={scrollPaused}
               showConfidence={true}
               workspaceScrollRef={transcriptContainerRef}

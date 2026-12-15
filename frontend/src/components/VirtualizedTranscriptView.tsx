@@ -3,7 +3,6 @@
 import { useCallback, useRef, useReducer, startTransition, useEffect, useState, memo, type ReactNode, type RefCallback, type RefObject } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
-import { useTranscriptStreaming } from "@/hooks/useTranscriptStreaming";
 import { ConfidenceIndicator } from "./ConfidenceIndicator";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { RecordingStatusBar } from "./RecordingStatusBar";
@@ -28,8 +27,6 @@ export interface VirtualizedTranscriptViewProps {
     isProcessing?: boolean;
     /** Whether stopping */
     isStopping?: boolean;
-    /** Enable streaming effect for latest segment */
-    enableStreaming?: boolean;
     /** Show confidence indicators */
     showConfidence?: boolean;
     /** Completely disable auto-scroll behavior (for meeting details page) */
@@ -76,7 +73,6 @@ const TranscriptSegment = memo(function TranscriptSegment({
     timestamp,
     text,
     confidence,
-    isStreaming,
     showConfidence,
     speakerLabel,
     speakerIdentity,
@@ -91,7 +87,6 @@ const TranscriptSegment = memo(function TranscriptSegment({
     timestamp: number;
     text: string;
     confidence?: number;
-    isStreaming: boolean;
     showConfidence: boolean;
     speakerLabel?: string;
     starred?: boolean;
@@ -162,10 +157,6 @@ const TranscriptSegment = memo(function TranscriptSegment({
                             </a>
                             {text.slice(highlight.end)}
                         </p>
-                    ) : isStreaming ? (
-                        <div className="bg-gray-100 border border-gray-200 rounded-lg px-3 py-2">
-                            <p className="bearings-saved-transcript-text text-foreground">{displayText}</p>
-                        </div>
                     ) : (
                         <p className="bearings-saved-transcript-text text-foreground">{displayText}</p>
                     )}
@@ -188,7 +179,6 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
     isPaused = false,
     isProcessing = false,
     isStopping = false,
-    enableStreaming = false,
     showConfidence = true,
     disableAutoScroll = false,
     hasMore = false,
@@ -230,13 +220,6 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
         virtualizationThreshold: VIRTUALIZATION_THRESHOLD,
         disableAutoScroll,
     });
-
-    // Streaming text effect hook (typewriter animation for new transcripts)
-    const { streamingSegmentId, getDisplayText } = useTranscriptStreaming(
-        segments,
-        isRecording,
-        enableStreaming
-    );
 
     // Infinite scroll: IntersectionObserver to trigger loading more
     useEffect(() => {
@@ -348,8 +331,6 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                     >
                         {virtualizer.getVirtualItems().map((virtualRow) => {
                             const segment = segments[virtualRow.index];
-                            const isStreaming = streamingSegmentId === segment.id;
-
                             return (
                                 <div
                                     key={segment.id}
@@ -367,7 +348,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         workspace={workspace}
                                         id={segment.id}
                                         timestamp={segment.timestamp}
-                                        text={highlight?.turnId === segment.id ? segment.text : getDisplayText(segment)}
+                                        text={segment.text}
                                         highlight={highlight?.turnId === segment.id ? highlight : null}
                                         onOpenHighlight={onOpenHighlight}
                                         inlineReplyRef={inlineReplyRef}
@@ -376,7 +357,6 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         speakerIdentity={segment.speakerIdentity}
                                         onRenameSpeaker={onRenameSpeaker}
                                         confidence={segment.confidence}
-                                        isStreaming={isStreaming}
                                         showConfidence={showConfidence}
                                     />
                                 </div>
@@ -418,12 +398,10 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                 <>
                     <div className="space-y-1">
                         {segments.map((segment) => {
-                            const isStreaming = streamingSegmentId === segment.id;
-
                             return (
                                 <motion.div
                                     key={segment.id}
-                                    initial={{ opacity: 0, y: 5 }}
+                                    initial={isRecording ? false : { opacity: 0, y: 5 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     transition={{ duration: 0.15 }}
                                 >
@@ -431,7 +409,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         workspace={workspace}
                                         id={segment.id}
                                         timestamp={segment.timestamp}
-                                        text={highlight?.turnId === segment.id ? segment.text : getDisplayText(segment)}
+                                        text={segment.text}
                                         highlight={highlight?.turnId === segment.id ? highlight : null}
                                         onOpenHighlight={onOpenHighlight}
                                         inlineReplyRef={inlineReplyRef}
@@ -440,7 +418,6 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         speakerIdentity={segment.speakerIdentity}
                                         onRenameSpeaker={onRenameSpeaker}
                                         confidence={segment.confidence}
-                                        isStreaming={isStreaming}
                                         showConfidence={showConfidence}
                                     />
                                 </motion.div>

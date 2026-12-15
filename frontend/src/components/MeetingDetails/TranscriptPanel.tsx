@@ -90,7 +90,6 @@ export function TranscriptPanel({
           isPaused={false}
           isProcessing={false}
           isStopping={false}
-          enableStreaming={false}
           emptyState={<WorkspaceEmptyState icon={FileText} title="No saved transcript"
             description={meetingFolderPath ? 'There’s no text saved for this session. Check the recording folder for audio.'
               : 'There’s no transcript saved for this session.'}
