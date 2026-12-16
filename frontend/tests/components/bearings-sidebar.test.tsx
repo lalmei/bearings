@@ -15,6 +15,7 @@ let recording = false;
 let route = '';
 const planned = [{ id: 'plan-one', title: 'Planned sample', scheduledDate: null }];
 let importEnabled = true;
+let displayName = '';
 const openImportDialog = mock(() => {});
 const pending = new Map<string, (results: unknown[]) => void>();
 const invoke = mock(async (command: string, args?: { query: string }) => {
@@ -32,7 +33,9 @@ mock.module('next/link', () => ({ default: React.forwardRef<HTMLAnchorElement, R
 mock.module('../../src/contexts/RecordingStateContext', () => ({ useRecordingState: () => ({ isRecording: recording, recordingId: recording ? 'active' : undefined }) }));
 mock.module('../../src/contexts/TranscriptContext', () => ({ useTranscripts: () => ({ meetingTitle: 'Live meeting', transcripts: [{ recording_id: 'active', text: 'A live sample.' }] }) }));
 mock.module('../../src/contexts/ImportDialogContext', () => ({ useImportDialog: () => ({ openImportDialog }) }));
-mock.module('../../src/contexts/ConfigContext', () => ({ useConfig: () => ({ betaFeatures: { importAndRetranscribe: importEnabled } }) }));
+mock.module('../../src/contexts/ConfigContext', () => ({
+  useConfig: () => ({ betaFeatures: { importAndRetranscribe: importEnabled }, displayName }),
+}));
 mock.module('../../src/components/Logo', () => ({ default: () => <button>Bearings</button> }));
 
 const { default: Sidebar } = await import('../../src/components/Sidebar');
@@ -51,6 +54,7 @@ beforeEach(() => {
   recording = false;
   route = '';
   importEnabled = true;
+  displayName = '';
   Object.defineProperty(globalThis, 'document', { configurable: true, value: new EventTarget() });
   Object.defineProperty(globalThis, 'window', {
     configurable: true, value: {
@@ -100,6 +104,33 @@ test('import stays hidden while its beta feature is disabled', async () => {
   importEnabled = false;
   await mount();
   expect(renderer.root.findAllByProps({ 'aria-label': 'Import Audio' })).toHaveLength(0);
+});
+
+test('profile replaces the Settings row and keeps the initials linked to Settings in the rail', async () => {
+  displayName = 'Alex Morgan';
+  await mount();
+  const footer = renderer.root.findByType('footer');
+  const links = footer.findAllByType('a');
+  expect(links.map(link => [link.props.href, link.props['aria-label']])).toEqual([
+    ['/settings', 'Alex Morgan, Settings'],
+  ]);
+  expect(footer.findByProps({ className: 'bearings-side-name' }).children).toEqual(['Alex Morgan']);
+  expect(footer.findByProps({ className: 'bearings-side-profile-label' }).children).toEqual(['Settings']);
+
+  await act(async () => renderer.root.findByProps({ id: 'bearings-sidebar-toggle' }).props.onClick());
+  const profile = footer.findByType('a');
+  expect(profile.props.href).toBe('/settings');
+  expect(profile.props['aria-label']).toBe('Alex Morgan, Settings');
+  expect(profile.findByProps({ className: 'bearings-side-avatar' }).children).toEqual(['AM']);
+  expect(profile.findAllByProps({ className: 'bearings-side-name' })).toHaveLength(0);
+});
+
+test('an unset name still shows a profile shortcut to Settings', async () => {
+  await mount();
+  const profile = renderer.root.findByType('footer').findByType('a');
+  expect(profile.props.href).toBe('/settings');
+  expect(profile.props['aria-label']).toBe('Profile, Settings');
+  expect(profile.findByProps({ className: 'bearings-side-name' }).children).toEqual(['Profile']);
 });
 
 test('shows Planned and Past Sessions under Library without rendering saved sessions in the sidebar', async () => {

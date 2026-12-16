@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { CalendarDays, FileText, History, House, LibraryBig, Plus, Search, Settings, Upload, X } from 'lucide-react';
+import { CalendarDays, FileText, History, House, LibraryBig, Plus, Search, Settings, Upload, UserRound, X } from 'lucide-react';
 import { useSidebar } from './SidebarProvider';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { useTranscripts } from '@/contexts/TranscriptContext';
@@ -31,7 +31,11 @@ function SidebarNavigation() {
   const { isRecording, recordingId } = useRecordingState();
   const { meetingTitle, transcripts } = useTranscripts();
   const { openImportDialog } = useImportDialog();
-  const { betaFeatures } = useConfig();
+  const { betaFeatures, displayName } = useConfig();
+  const profileName = displayName || 'Profile';
+  const profileLabel = `${profileName}, Settings`;
+  const initials = displayName.split(/\s+/u).slice(0, 2)
+    .map(word => Array.from(word)[0]).join('').toLocaleUpperCase();
   const [query, setQuery] = useState('');
   const searchInput = useRef<HTMLInputElement>(null);
   const sidebarToggle = useRef<HTMLButtonElement>(null);
@@ -244,9 +248,20 @@ function SidebarNavigation() {
               )}
             </nav>
             <footer className="bearings-side-footer">
-              <Link href="/settings" className="bearings-side-link" aria-label="Settings" title={isCollapsed ? 'Settings' : undefined}
+              <Link href="/settings" className="bearings-side-link bearings-side-profile" aria-label={profileLabel} title={profileLabel}
                 aria-current={pathname === '/settings' ? 'page' : undefined} onClick={closeNarrowSidebar}>
-                <Settings aria-hidden="true" />{!isCollapsed && 'Settings'}
+                <span className="bearings-side-avatar" aria-hidden="true">
+                  {initials || <UserRound />}
+                </span>
+                {!isCollapsed && (
+                  <>
+                    <span className="bearings-side-identity">
+                      <span className="bearings-side-name">{profileName}</span>
+                      <span className="bearings-side-profile-label">Settings</span>
+                    </span>
+                    <Settings aria-hidden="true" />
+                  </>
+                )}
               </Link>
               {!isCollapsed && <span className="bearings-side-version">v{packageInfo.version}</span>}
             </footer>

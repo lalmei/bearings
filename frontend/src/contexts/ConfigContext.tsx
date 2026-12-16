@@ -61,6 +61,8 @@ interface ConfigContextType {
   setSelectedLanguage: (lang: string) => void;
 
   // UI preferences
+  displayName: string;
+  saveDisplayName: (name: string) => boolean;
   showConfidenceIndicator: boolean;
   toggleConfidenceIndicator: (checked: boolean) => void;
 
@@ -95,7 +97,7 @@ interface ConfigContextType {
 }
 
 const ConfigContext = createContext<ConfigContextType | undefined>(undefined);
-
+const DISPLAY_NAME_KEY = 'bearings:display-name';
 
 export function ConfigProvider({ children }: { children: ReactNode }) {
   // Model configuration state
@@ -149,6 +151,30 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   });
 
   // UI preferences state
+  const [displayName, setDisplayName] = useState('');
+  useEffect(() => {
+    try {
+      setDisplayName(window.localStorage.getItem(DISPLAY_NAME_KEY)?.trim() ?? '');
+    } catch {
+      // Keep the default profile if local storage is unavailable.
+    }
+  }, []);
+
+  const saveDisplayName = useCallback((name: string) => {
+    const trimmedName = name.trim();
+    try {
+      if (trimmedName) {
+        window.localStorage.setItem(DISPLAY_NAME_KEY, trimmedName);
+      } else {
+        window.localStorage.removeItem(DISPLAY_NAME_KEY);
+      }
+    } catch {
+      return false;
+    }
+    setDisplayName(trimmedName);
+    return true;
+  }, []);
+
   const [showConfidenceIndicator, setShowConfidenceIndicator] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('showConfidenceIndicator');
@@ -497,6 +523,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     setSelectedDevices,
     selectedLanguage,
     setSelectedLanguage: handleSetSelectedLanguage,
+    displayName,
+    saveDisplayName,
     showConfidenceIndicator,
     toggleConfidenceIndicator,
     betaFeatures,
@@ -520,6 +548,8 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     selectedDevices,
     selectedLanguage,
     handleSetSelectedLanguage,
+    displayName,
+    saveDisplayName,
     showConfidenceIndicator,
     toggleConfidenceIndicator,
     betaFeatures,
