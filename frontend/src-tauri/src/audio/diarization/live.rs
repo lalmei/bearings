@@ -8,6 +8,7 @@ use tokio::{
 };
 
 use super::alignment::{Timeline, Turn};
+use super::voice;
 
 const MAX_TRACK_AGE: f64 = 120.0;
 
@@ -60,6 +61,22 @@ async fn run<R: Runtime>(
     mut audio: mpsc::Receiver<Vec<f32>>,
     mut turns: mpsc::Receiver<TimedTranscript>,
 ) -> anyhow::Result<()> {
+    let scope = format!("meeting-{recording_id}");
+    let capture = std::sync::Arc::new(std::sync::Mutex::new(voice::Capture::new(scope.clone())));
+    let incoming = capture.clone();
+    let (jobs, mut queue) = mpsc::channel::<(usize, Vec<f32>)>(16);
+    let helper = executable.clone();
+    let voice_dir = models.with_file_name("campplus-v2");
+    let events = app.clone();
+    let recognition = tokio::spawn(async move {
+        while let Some((i, samples)) = queue.recv().await {
+            if let Some(vector) = voice::extract(&helper, &voice_dir, samples).await {
+                if voice::remember_result(&scope, i, vector) {
+                    let _ = events.emit("speaker-voice-ready", &scope);
+                }
+            }
+        }
+    });
     let mut child = Command::new(executable)
         .arg("--live")
         .arg(models)
@@ -81,6 +98,7 @@ async fn run<R: Runtime>(
     let mut writer = tokio::spawn(async move {
         let mut bytes = Vec::new();
         while let Some(samples) = audio.recv().await {
+            incoming.lock().unwrap().append(&samples);
             bytes.clear();
             bytes.extend(samples.into_iter().flat_map(f32::to_le_bytes));
             stdin.write_all(&bytes).await?;
@@ -103,6 +121,11 @@ async fn run<R: Runtime>(
             line = lines.next_line() => {
                 let Some(line) = line? else { break };
                 if let Ok(window) = serde_json::from_str::<SpeakerWindow>(&line) {
+                    if window.end.is_finite() && window.end > timeline.end {
+                        for job in capture.lock().unwrap().window(&window.turns) {
+                            let _ = jobs.try_send(job);
+                        }
+                    }
                     timeline.apply(window);
                 }
             }
@@ -124,6 +147,7 @@ async fn run<R: Runtime>(
             );
         });
     }
+    recognition.abort();
     if !writer_finished {
         writer.abort();
     }

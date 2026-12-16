@@ -476,8 +476,8 @@ start of the selected audio track). A speaker index is not a person's identity.
 Audio is decoded to a private temporary directory and removed on exit.
 
 Bearings labels speakers in the background after saving a recorded meeting with
-audio. If **Final transcript** is enabled, labeling starts after the Whisper
-pass. Open a finished meeting and choose **Label speakers** to run it again.
+audio. When a Whisper Large model is installed, labeling follows the automatic
+final pass. Open a finished meeting and choose **Label speakers** to run it again.
 Each timed transcript segment gets a label only when one speaker clearly dominates.
 Mixed or uncertain segments remain unlabeled; the transcript text is unchanged.
 **Copy** includes available labels in Markdown. The model handles at most eight
@@ -490,6 +490,13 @@ turns stay unlabeled. Run the setup script again on an existing installation to
 add the separate streaming model. Saved meetings still get a pass over the full
 recording.
 
+The setup script also installs the [CAM++ voice model](https://huggingface.co/FluidInference/campplus-coreml)
+and verifies its files against the bundled checksums. Select a speaker label
+to assign a name. With the speaker’s permission, choose **Remember voice on
+this Mac** to enable tentative matches in later sessions. Confirm a match
+before viewing prior conversations. **Settings → General → Remembered voices**
+removes voiceprints without changing names in past transcripts.
+
 The setup fetches a pinned
 [FluidAudio Core ML conversion](https://huggingface.co/FluidInference/nemotron-3-diarization-coreml)
 of [NVIDIA Nemotron 3 Diarization](https://huggingface.co/nvidia/Nemotron-3-Diarization).
@@ -498,30 +505,31 @@ they are not included in the source repo or covered by its MIT license.
 
 ### Local Call Helper (experimental)
 
-In the isolated Bearings app, download a Built-in AI model and optionally a
-Whisper Large model in Settings. Keep the live transcription provider set to
-local Parakeet or Whisper. During a recording, expand **Call Helper** and enable
-it. Only use recording and assistance with participants' knowledge and consent.
+Use recording and assistance with participants’ knowledge and consent.
+Choose local Parakeet or Whisper for live transcription. Start a recording
+and open **Catch me up** to review recent captions. **Update catch-up** refreshes
+the view. Notes pairs recognized answers with their questions. These features
+work without a Built-in AI model or linked materials.
 
-Paste notes or choose local TXT, Markdown, LaTeX, CSV, or TSV files. During the call,
-the helper checks finalized speech for useful changes in topic, not just direct
-questions. It searches the chosen material locally and shows a briefing with
-source excerpts, or one useful follow-up question. Use **Brief me now** to check
-the latest speech on demand. **Local lookup history** shows what was heard,
-the keywords checked, matches, and whether a briefing was shown. Pin one reference with **Focus on** when the call centers on a particular document. PDF and Word files are not imported; choose their text or LaTeX source. The chosen
-material and lookup history are not saved to the meeting database.
+Under **Linked materials**, choose local TXT, Markdown, LaTeX, CSV or TSV files
+or a folder containing them. The default helper searches finalized captions
+and linked materials on the device. An installed Built-in AI model can draft
+a reply with citations. Saving a suggestion to notes stores the cited excerpts
+with the meeting.
 
-The helper has no web or connected-app access and takes no external action.
-This Bearings build rejects external summary providers and has no usage analytics. Weights can be downloaded at setup; capture and inference are local.
+Optionally choose a local Codex project and a chat for this call. This requires
+a signed-in Codex installation. Its provider receives the triggering speech,
+recent captions and matching excerpts, and may process them online. Choose
+**Off** to stop using Codex. The Bearings Mac build still uses only Built-in AI
+for meeting summaries.
 
-If an installed Whisper Large model is found, the **Final transcript** checkbox
-is selected when the helper is enabled. With that option on, Bearings saves the
-live transcript first and runs a local batch pass on the saved recording. A
-failed or empty pass doesn't replace it. Speaker labeling then uses the available transcript.
+After every recording, Bearings saves the live transcript and automatically runs
+a local final pass on the saved audio when a Whisper Large model is installed.
+This works with Call Helper open or closed. If the pass fails or produces no
+text, Bearings keeps the live transcript. Speaker labeling then uses the
+available transcript.
 Live ASR still uses the configured provider; this does not install Nemotron ASR.
 
 For a quick check, add the [fictional call reference notes](examples/call-helper-demo.md).
-After the helper starts, say “The Arctic and Sierra came up for the winter
-site,” then switch topics: “We’re moving the Northstar pilot renewal forward
-and the data agreement is still unsigned.” Neither needs to be phrased as a
-question. Look for a relevant source under each briefing.
+Ask “When does the Riverwalk project start?” Check that the related passage
+or cited reply mentions next Monday.

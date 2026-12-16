@@ -1,13 +1,11 @@
 const STOP_WORDS = new Set("about after also and are can could does for from had has have how into just may more now our please she should some than that the their them then there these they this those was were what when where which who will with would you your".split(" "));
-export const FINAL_MODELS = ["large-v3", "large-v3-q5_0", "large-v3-turbo", "large-v3-turbo-q5_0"];
-const FINAL_PASS = "bearings_call_helper_final_pass";
-const RECORDING_ID = "indexeddb_current_meeting_id";
 
 export const clip = (text: string, length: number) => Array.from(text).slice(0, length).join("");
 
 export function isAdviceTrigger(text: string): boolean {
+  if (/^(?:how are you(?: doing)?|how['’]s it going|can you hear me|you know what)[?.!]*$/i.test(text.trim())) return false;
   const words = text.trim().split(/\s+/);
-  if (words.length < 4) return false;
+  if (words.length < 4) return /^(?:who|what|when|where|why|how|which)\b.+\?$/i.test(text.trim()) && words.length >= 2;
   return text.includes("?") || /(?:^|[.!]\s+)\s*(?:(?:and|so|but)\s+)?(?:what|how|why|when|where|who|which|can you|could (?:you|we)|do (?:you|we)|should we|would you|we (?:need to|should)|i(?:'m| am) not sure|let'?s (?:decide|check|look up))\b/i.test(text.trim());
 }
 
@@ -37,24 +35,6 @@ export function retrieveNote(notes: string, utterance: string, context = ""): st
     }
   }
   return best;
-}
-
-export function setCallHelperFinalPass(model?: string, storage: Storage = sessionStorage): boolean {
-  const recording = storage.getItem(RECORDING_ID);
-  if (!recording) return false;
-  if (model && FINAL_MODELS.includes(model)) storage.setItem(FINAL_PASS, JSON.stringify({ recording, model }));
-  else storage.removeItem(FINAL_PASS);
-  return true;
-}
-
-export function takeCallHelperFinalPass(storage: Storage = sessionStorage): string | undefined {
-  const raw = storage.getItem(FINAL_PASS);
-  if (!raw) return;
-  storage.removeItem(FINAL_PASS);
-  try {
-    const { recording, model } = JSON.parse(raw);
-    if (recording && recording === storage.getItem(RECORDING_ID) && FINAL_MODELS.includes(model)) return model;
-  } catch { /* ignore broken or stale preferences */ }
 }
 
 export type CallSource = { name: string; text: string };
@@ -219,26 +199,43 @@ export function prepareCallTurn(
   const question = clauses.find(clause => isAdviceTrigger(clause[0]));
   const topicReturn = /\b(?:go back to|return to|revisit|pull up|check)\b/i;
   const reference = clauses.find(clause => topicReturn.test(clause[0]) && callTerms(clause[0]).length >= 2);
-  const trigger = question ?? reference;
+  const blocker = clauses.find(clause => /\b(?:we(?:'re|’re| are) (?:blocked|stuck)|still (?:unclear|undecided)|no one has (?:confirmed|decided|assigned))\b/i.test(clause[0]));
+  const trigger = question ?? reference ?? blocker;
   if (!trigger) return;
 
   const start = (trigger.index ?? 0) + trigger[0].length - trigger[0].trimStart().length;
   const end = start + trigger[0].trim().length;
   const heard = clip(turn.text.slice(start, end), 580);
   const finalizedEarlier = earlier.filter(item => !item.is_partial);
+  const leadIn = turn.text.slice(0, start).trim();
+  if (leadIn) finalizedEarlier.push({ ...turn, text: leadIn });
   const context = clip(finalizedEarlier.slice(-4).map(item => item.text).join('\n'), 960);
   const lookup = lookupCallContext(index, heard, context, focus);
-  const onCall = finalizedEarlier.flatMap(item => {
+  // Look up what participants actually said, including ordinary statements
+  // such as “The venue opens at nine.” Keep the most recent match on ties.
+  const onCall = finalizedEarlier.slice().reverse().map(item => {
     const at = item.audio_start_time;
-    if (at === undefined || !/^(?:agreed|we agreed|we decided|let['’]s|i['’]ll|i will|we['’]ll|we will)\b/i.test(item.text.trim())) return [];
-    const time = [Math.floor(at / 60), Math.floor(at % 60)].map(value => String(value).padStart(2, '0')).join(':');
-    return [{ name: 'Call transcript', text: '## ' + time + '\n' + clip(item.text, 440) }];
+    const label = at === undefined ? 'Earlier in this call' :
+      [Math.floor(at / 60), Math.floor(at % 60)].map(value => String(value).padStart(2, '0')).join(':');
+    return { name: 'Call transcript', text: '## ' + label + '\n' + clip(item.text.trim(), 440) };
   });
   const callPassage = lookupCallContext(indexCallSources(onCall), heard, context).sources[0];
   if (callPassage) {
     const nextId = Math.max(0, ...lookup.sources.map(source => source.id)) + 1;
     lookup.sources = [...lookup.sources.slice(0, 2), { ...callPassage, id: nextId }];
   }
-  if (!lookup.sources.length && !/\b(?:brief|document|report|file|policy|notes|scope|pilot|rollout|kickoff|export)\b/i.test(heard + ' ' + context)) return;
   return { ...lookup, highlight: { turnId: turn.id, start, end }, heard, context };
+}
+
+export function suggestWithoutModel(heard: string, sources: CallPassage[]): CallResult {
+  const passage = sources[0];
+  if (passage) {
+    return { kind: 'brief', topic: 'Related passage', advice: '“' + passage.excerpt + '”', sources: [passage] };
+  }
+  let advice = 'What would help us settle that?';
+  if (/\b(?:who|owner|ownership)\b/i.test(heard)) advice = 'Who can take that on and confirm with the group?';
+  else if (/\b(?:when|deadline|due|schedule)\b/i.test(heard)) advice = 'Is there a date we can confirm now?';
+  else if (/\b(?:blocked|stuck)\b/i.test(heard)) advice = 'What needs to happen first so we can move forward?';
+  else if (/\b(?:choose|decide|which|should we)\b/i.test(heard)) advice = 'What matters most when we choose between the options?';
+  return { kind: 'ask', topic: 'Clarify', advice, sources: [] };
 }

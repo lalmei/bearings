@@ -1,6 +1,7 @@
 // On-device speaker labeling. No text or audio leaves the Mac.
-#[cfg(any(test, all(target_os = "macos", target_arch = "aarch64")))]
 mod alignment;
+pub mod people;
+mod voice;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 mod live;
 
@@ -148,28 +149,10 @@ async fn persist_labels(
             "The transcript changed while labeling. Try again on the updated transcript.".into(),
         );
     }
-    let mut count = 0usize;
-    let mut updates = Vec::with_capacity(rows.len());
-    let timeline = alignment::Timeline::new(turns);
-    for (id, start, end) in rows {
-        let label = start
-            .zip(end)
-            .and_then(|(s, e)| timeline.speaker(s, e))
-            .map(|i| format!("Speaker {}", i + 1));
-        count += usize::from(label.is_some());
-        updates.push((id, label));
-    }
+    let count = people::apply(&mut tx, meeting_id, turns, true)
+        .await.map_err(|_| "Could not save speaker labels.")?;
     if count == 0 {
         return Err("No speaker turns matched this transcript. Existing labels were kept.".into());
-    }
-    for (id, label) in updates {
-        sqlx::query("UPDATE transcripts SET speaker_label = ? WHERE id = ? AND meeting_id = ?")
-            .bind(label)
-            .bind(id)
-            .bind(meeting_id)
-            .execute(&mut *tx)
-            .await
-            .map_err(|_| "Could not save speaker labels.")?;
     }
     tx.commit()
         .await

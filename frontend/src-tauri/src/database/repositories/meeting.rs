@@ -89,6 +89,7 @@ impl MeetingsRepository {
                     id: t.id,
                     text: t.transcript,
                     speaker_label: t.speaker_label,
+                    speaker_key: t.speaker_key,
                     timestamp: t.timestamp,
                     audio_start_time: t.audio_start_time,
                     audio_end_time: t.audio_end_time,

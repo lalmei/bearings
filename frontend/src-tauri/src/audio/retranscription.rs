@@ -32,7 +32,9 @@ pub(super) fn recording_finished() {
     WAKE_FINAL_PASS.notify_waiters();
 }
 
-const SNAPSHOT: &str = "SELECT id, transcript, speaker_label FROM transcripts WHERE meeting_id = ? ORDER BY id";
+// Names can be corrected while Whisper is running. The transaction restores
+// the latest assignments by time, but must still reject edits to the tracks.
+const SNAPSHOT: &str = "SELECT id, transcript, speaker_key FROM transcripts WHERE meeting_id = ? ORDER BY id";
 type Snapshot = Vec<(String, String, Option<String>)>;
 
 enum Pass {
@@ -530,6 +532,7 @@ async fn run_retranscription<R: Runtime>(
         return Err(anyhow!("Transcript changed during processing; existing edits were kept"));
     }
 
+    let speaker_tracks = super::diarization::people::SavedTracks::read(&mut tx, &meeting_id).await?;
     sqlx::query("DELETE FROM transcripts WHERE meeting_id = ?")
         .bind(&meeting_id)
         .execute(&mut *tx)
@@ -553,6 +556,7 @@ async fn run_retranscription<R: Runtime>(
         .map_err(|e| anyhow!("Failed to insert transcript: {}", e))?;
     }
 
+    speaker_tracks.restore(&mut tx, &meeting_id).await?;
     tx.commit().await
         .map_err(|e| anyhow!("Failed to commit transaction: {}", e))?;
 

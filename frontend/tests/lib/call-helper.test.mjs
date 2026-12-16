@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isAdviceTrigger, retrieveNote, setCallHelperFinalPass, takeCallHelperFinalPass } from '../../src/lib/call-helper.ts';
+import { isAdviceTrigger, retrieveNote } from '../../src/lib/call-helper.ts';
 
 test('detects questions and discussion cues, not routine talk', () => {
   for (const sentence of ['When is our next review', 'Can you check that for us?', 'We need to confirm the fee before we agree.']) {
@@ -15,22 +15,6 @@ test('retrieves a bounded excerpt from supplied notes only', () => {
   const notes = 'The scope has three technical workstreams.\n\nThe trial budget is $4,000 and includes installation.';
   assert.match(retrieveNote(notes, 'What is in the trial budget?'), /\$4,000/);
   assert.equal(retrieveNote(notes, 'When does the conference start?', 'trial budget'), undefined);
-});
-
-test('final pass is opt-in, one shot, and scoped to one recording', () => {
-  const data = new Map();
-  const storage = { getItem: key => data.get(key) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
-  assert.equal(setCallHelperFinalPass('large-v3', storage), false);
-  data.set('indexeddb_current_meeting_id', 'first');
-  assert.equal(setCallHelperFinalPass('large-v3', storage), true);
-  assert.equal(takeCallHelperFinalPass(storage), 'large-v3');
-  assert.equal(takeCallHelperFinalPass(storage), undefined);
-  setCallHelperFinalPass('large-v3', storage);
-  data.set('indexeddb_current_meeting_id', 'second');
-  assert.equal(takeCallHelperFinalPass(storage), undefined);
-  setCallHelperFinalPass('large-v3', storage);
-  setCallHelperFinalPass(undefined, storage);
-  assert.equal(takeCallHelperFinalPass(storage), undefined);
 });
 
 const { decodeCallResult, indexCallSources, lookupCallContext, shouldReviewCallTurn } =
@@ -109,4 +93,31 @@ test('repeated partials and duplicate finals leave one corrected live turn', asy
     { id: 'late-partial', audio_start_time: 4, text: 'Does it start on', is_partial: true },
   ]);
   assert.deepEqual(turns.map(turn => turn.id), ['correction']);
+});
+
+test('an unprepared call can cite an ordinary caption in the same turn', async () => {
+  const { prepareCallTurn, suggestWithoutModel } = await import('../../src/lib/call-helper.ts');
+  const heard = 'The venue doors open at nine. When do the venue doors open?';
+  const request = prepareCallTurn(indexCallSources([]), { id: '1', text: heard, audio_start_time: 65 }, []);
+  const reply = suggestWithoutModel(request.heard, request.sources);
+  assert.equal(reply.sources[0].heading, '01:05');
+  assert.equal(reply.sources[0].excerpt, 'The venue doors open at nine.');
+  assert.equal(reply.kind, 'brief');
+  assert.equal(heard.slice(request.highlight.start, request.highlight.end), request.heard);
+});
+
+test('without materials or a model, a blocker gets a follow-up and chatter stays quiet', async () => {
+  const { prepareCallTurn, suggestWithoutModel } = await import('../../src/lib/call-helper.ts');
+  const index = indexCallSources([]);
+  const prepare = text => prepareCallTurn(index, { id: '2', text }, [
+    { id: '1', text: 'We are blocked by the weather.', is_partial: true },
+  ]);
+  const request = prepare('We are blocked by the weather.');
+  assert.deepEqual(request.sources, []);
+  const reply = suggestWithoutModel(request.heard, []);
+  assert.equal(reply.kind, 'ask');
+  assert.match(reply.advice, /\?$/);
+  assert.ok(prepare('Who owns this?'));
+  assert.equal(prepare('How are you?'), undefined);
+  assert.equal(prepare('Thanks for coming.'), undefined);
 });

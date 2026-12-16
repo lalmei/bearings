@@ -187,6 +187,22 @@
 }
 .bearings-side-empty { color: var(--bearings-muted); padding: 8px; font-size: 12px; }
 .bearings-side-footer { flex: none; margin-top: auto; padding: 7px 12px 10px; border-top: 1px solid var(--bearings-line); display: grid; gap: 2px; }
+.bearings-side-profile { min-height: 44px; }
+.bearings-side-avatar {
+  display: grid;
+  flex: 0 0 30px;
+  height: 30px;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--bearings-lavender);
+  color: var(--bearings-indigo);
+  font-size: 11px;
+  font-weight: 650;
+}
+.bearings-side-identity { display: grid; flex: 1; min-width: 0; }
+.bearings-side-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
+.bearings-side-profile-label { color: var(--bearings-muted); font-size: 12px; }
 .bearings-side-version { margin-top: 5px; text-align: center; font-size: 11px; color: var(--bearings-muted); }
 .bearings-sidebar[data-collapsed="true"] :is(.bearings-side-top, .bearings-side-nav, .bearings-side-footer) { padding-inline: 9px; }
 .bearings-sidebar[data-collapsed="true"] .bearings-side-link { justify-content: center; }

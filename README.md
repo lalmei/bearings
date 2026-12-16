@@ -19,27 +19,38 @@ transcript. Select Parakeet or Whisper in Settings for local transcription.
 
 ### Use Call Helper
 
-Give Call Helper the notes and reference files you want at hand. It can
-surface relevant excerpts or suggest a follow-up question as topics change.
+Start recording. Call Helper watches finalized captions for questions, decisions
+that need clarification, and blockers. It can surface a relevant earlier remark
+or suggest a question to ask next, even on a call with no linked files or
+Built-in AI model.
 
-1. Install a **Built-in AI** model in Settings.
-2. Open **Call Helper** and paste your notes or add local TXT, Markdown, LaTeX,
-   CSV, or TSV files. Use **Focus on** to prioritize one reference.
-3. During the recording, enable the helper to get briefings based on finalized
-   speech in the live transcript.
-4. Use **Brief me now** to check recent speech on demand. Open **Local lookup
-   history** to see what the helper searched and which sources matched.
+Open **Linked materials** to add references for this call. If a Built-in AI
+model is available, it can draft a reply from the conversation and matching
+passages. Open a citation to read the excerpt, or use **Save to notes** to keep
+a suggestion.
+
+During a conversation, **Catch me up** shows recent caption excerpts about what
+people are discussing now and what led up to it. It stays still while you read.
+Choose **Update catch-up** for newer captions. When Bearings recognizes an answer
+to an earlier question, Notes keeps the question and the reply with their times.
+Both features work from captions alone.
+
+For project questions, open **Linked materials → Choose a Codex project** and
+select a local project. Leave **Chat** on **Project files only**, or select a
+chat in that project to include matching messages. New live questions go to
+your local Codex installation for this call. Its configured provider receives
+the question, recent captions, and selected excerpts. Project and chat citations
+appear in the reply. Choose **Off** to return to transcript-based help.
 
 ## After a conversation
 
-Bearings keeps the live transcript. With a compatible Whisper Large model
-installed, you can also run a final local transcription pass on the saved
-recording. On Apple silicon, you can label speakers after transcription is
-complete.
+After each recording, Bearings saves the live transcript and automatically runs
+a final local pass on the saved audio with an installed Whisper Large model.
+On Apple silicon, speaker labeling follows transcription.
 
-Call Helper looks up references and generates briefings on your device. The
-meeting database does not store those references or the helper’s lookup
-history. Model setup may require downloads.
+The default Call Helper looks up references and generates briefings on your device. Linked
+files apply to the current call. Saving a suggestion to notes keeps its cited
+excerpts with the meeting.
 
 ## Run from source
 

@@ -4,8 +4,10 @@ Bearings is a desktop accessibility app. It helps people
 who are deaf or hard of hearing follow and participate in conversations with
 real-time transcription from microphone and system audio. The app combines
 a Next.js frontend with a Rust core through [Tauri](https://tauri.app/).
-During a call, Call Helper uses finalized speech to look up excerpts in
-user-provided references and generate briefings with the built-in model.
+Call Helper uses finalized captions for catch-up, notes and local reference
+lookup. Built-in AI can draft replies. If a user selects a Codex project,
+the local Codex app server sends the triggering speech, recent captions and
+matching excerpts to its configured model provider.
 See the [Call Helper setup and behavior](BUILDING.md#local-call-helper-experimental).
 
 ## High-Level Architecture Diagram
