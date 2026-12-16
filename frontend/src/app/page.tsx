@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { PermissionWarning } from '@/components/PermissionWarning';
 import { useIsLinux } from '@/hooks/usePlatform';
 import { AudioSourceDialog } from './_components/AudioSourceDialog';
+import { BackgroundJobs } from './_components/BackgroundJobs';
 import { CompletedSessionReview } from './_components/CompletedSessionReview';
 import { SessionLibrary } from './_components/SessionLibrary';
 import { PlanSessionForm } from './_components/PlanSessionForm';
@@ -235,6 +236,7 @@ function MeetingWorkspace() {
             <Link href="/?view=live" className="bearings-helper-setup-link">Set up Call Helper</Link>
           </section>
           {!isChecking && !isLinux && <PermissionWarning hasMicrophone={hasMicrophone} hasSystemAudio={hasSystemAudio} onRecheck={checkPermissions} isRechecking={isChecking} />}
+          <BackgroundJobs />
           <SessionLibrary full={false} recording={false} startDisabled={startDisabled} onStart={beginListening} />
         </div>
       )}

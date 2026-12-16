@@ -5,6 +5,7 @@ use crate::audio::decoder::{decode_audio_file, decode_audio_file_with_progress};
 use crate::audio::vad::get_speech_chunks_with_progress;
 use crate::config::{DEFAULT_WHISPER_MODEL, DEFAULT_PARAKEET_MODEL};
 use crate::parakeet_engine::ParakeetEngine;
+use crate::background_jobs::{Job, Task};
 use crate::state::AppState;
 use crate::whisper_engine::WhisperEngine;
 use anyhow::{anyhow, Result};
@@ -267,7 +268,9 @@ pub async fn start_import<R: Runtime>(
     IMPORT_CANCELLED.store(false, Ordering::SeqCst);
 
     let use_parakeet = provider.as_deref() == Some("parakeet");
+    let job = Job::start(&app, Task::Import(title.clone()), false);
     let result = run_import(
+        &job,
         app.clone(),
         source_path,
         title,
@@ -310,6 +313,7 @@ pub async fn start_import<R: Runtime>(
 
 /// Internal function to run import
 async fn run_import<R: Runtime>(
+    job: &Arc<Job>,
     app: AppHandle<R>,
     source_path: String,
     title: String,
@@ -332,7 +336,7 @@ async fn run_import<R: Runtime>(
     // Determine which provider to use (default to whisper)
     let use_parakeet = provider.as_deref() == Some("parakeet");
 
-    emit_progress(&app, "copying", 5, "Creating meeting folder...");
+    emit_progress(job, &app, "copying", 5, "Creating meeting folder...");
 
     // Check for cancellation
     if IMPORT_CANCELLED.load(Ordering::SeqCst) {
@@ -344,7 +348,7 @@ async fn run_import<R: Runtime>(
     let meeting_folder = create_meeting_folder(&base_folder, &title, false)?;
 
     // Copy audio file to meeting folder
-    emit_progress(&app, "copying", 10, "Copying audio file...");
+    emit_progress(job, &app, "copying", 10, "Copying audio file...");
 
     let dest_filename = format!(
         "audio.{}",
@@ -371,14 +375,15 @@ async fn run_import<R: Runtime>(
         return Err(anyhow!("Import cancelled"));
     }
 
-    emit_progress(&app, "decoding", 15, "Decoding audio file...");
+    emit_progress(job, &app, "decoding", 15, "Decoding audio file...");
 
     // Decode the audio file with progress updates
+    let job_for_decode = job.clone();
     let app_for_decode = app.clone();
     let decode_progress = Box::new(move |progress: u32, msg: &str| {
         // Map decode progress: 15% + (progress * 0.05) to go from 15% to 20%
         let overall_progress = 15 + ((progress as f32 * 0.05) as u32);
-        emit_progress(&app_for_decode, "decoding", overall_progress, msg);
+        emit_progress(&job_for_decode, &app_for_decode, "decoding", overall_progress, msg);
     });
 
     let path_for_decode = dest_path.clone();
@@ -394,7 +399,7 @@ async fn run_import<R: Runtime>(
         duration_seconds, decoded.sample_rate, decoded.channels
     );
 
-    emit_progress(&app, "resampling", 20, "Converting audio format...");
+    emit_progress(job, &app, "resampling", 20, "Converting audio format...");
 
     // Check for cancellation
     if IMPORT_CANCELLED.load(Ordering::SeqCst) {
@@ -403,11 +408,12 @@ async fn run_import<R: Runtime>(
     }
 
     // Convert to 16kHz mono format with progress updates
+    let job_for_resample = job.clone();
     let app_for_resample = app.clone();
     let resample_progress = Box::new(move |progress: u32, msg: &str| {
         // Map resample progress: 20% + (progress * 0.05) to go from 20% to 25%
         let overall_progress = 20 + ((progress as f32 * 0.05) as u32);
-        emit_progress(&app_for_resample, "resampling", overall_progress, msg);
+        emit_progress(&job_for_resample, &app_for_resample, "resampling", overall_progress, msg);
     });
 
     let audio_samples = tokio::task::spawn_blocking(move || {
@@ -420,7 +426,7 @@ async fn run_import<R: Runtime>(
         audio_samples.len()
     );
 
-    emit_progress(&app, "vad", 25, "Detecting speech segments...");
+    emit_progress(job, &app, "vad", 25, "Detecting speech segments...");
 
     // Check for cancellation
     if IMPORT_CANCELLED.load(Ordering::SeqCst) {
@@ -429,6 +435,7 @@ async fn run_import<R: Runtime>(
     }
 
     // Use VAD to find speech segments
+    let job_for_vad = job.clone();
     let app_for_vad = app.clone();
 
     let speech_segments = tokio::task::spawn_blocking(move || {
@@ -438,6 +445,7 @@ async fn run_import<R: Runtime>(
             |vad_progress, segments_found| {
                 let overall_progress = 25 + (vad_progress as f32 * 0.05) as u32;
                 emit_progress(
+                    &job_for_vad,
                     &app_for_vad,
                     "vad",
                     overall_progress,
@@ -506,7 +514,7 @@ async fn run_import<R: Runtime>(
         return Err(anyhow!("Import cancelled"));
     }
 
-    emit_progress(&app, "transcribing", 30, "Loading transcription engine...");
+    emit_progress(job, &app, "transcribing", 30, "Loading transcription engine...");
 
     // Initialize the appropriate engine
     let whisper_engine = if !use_parakeet && total_segments > 0 {
@@ -558,6 +566,7 @@ async fn run_import<R: Runtime>(
         let progress = 30 + ((i as f32 / processable_count.max(1) as f32) * 50.0) as u32;
         let segment_duration_sec = (segment.end_timestamp_ms - segment.start_timestamp_ms) / 1000.0;
         emit_progress(
+            job,
             &app,
             "transcribing",
             progress,
@@ -628,7 +637,7 @@ async fn run_import<R: Runtime>(
         return Err(anyhow!("Import cancelled"));
     }
 
-    emit_progress(&app, "saving", 85, "Creating meeting...");
+    emit_progress(job, &app, "saving", 85, "Creating meeting...");
 
     // Create transcript segments
     let segments = create_transcript_segments(&all_transcripts);
@@ -647,7 +656,7 @@ async fn run_import<R: Runtime>(
     .await?;
 
     // Write transcripts.json and metadata.json to the meeting folder
-    emit_progress(&app, "saving", 90, "Writing transcript files...");
+    emit_progress(job, &app, "saving", 90, "Writing transcript files...");
 
     if let Err(e) = write_transcripts_json(&meeting_folder, &segments) {
         warn!("Failed to write transcripts.json: {}", e);
@@ -664,7 +673,7 @@ async fn run_import<R: Runtime>(
         warn!("Failed to write metadata.json: {}", e);
     }
 
-    emit_progress(&app, "complete", 100, "Import complete");
+    emit_progress(job, &app, "complete", 100, "Import complete");
 
     Ok(ImportResult {
         meeting_id,
@@ -675,7 +684,8 @@ async fn run_import<R: Runtime>(
 }
 
 /// Emit progress event
-fn emit_progress<R: Runtime>(app: &AppHandle<R>, stage: &str, progress: u32, message: &str) {
+fn emit_progress<R: Runtime>(job: &Job, app: &AppHandle<R>, stage: &str, progress: u32, message: &str) {
+    job.progress(progress);
     let _ = app.emit(
         "import-progress",
         ImportProgress {

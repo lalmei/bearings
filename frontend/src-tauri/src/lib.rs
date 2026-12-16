@@ -38,6 +38,7 @@ pub(crate) use perf_trace;
 // Declare audio module
 pub mod api;
 pub mod audio;
+mod background_jobs;
 pub mod config;
 pub mod console_utils;
 pub mod database;
@@ -581,6 +582,7 @@ pub fn run() {
             None::<notifications::manager::NotificationManager<tauri::Wry>>,
         )) as NotificationManagerState<tauri::Wry>)
         .manage(audio::init_system_audio_state())
+        .manage(background_jobs::Jobs::default())
         .manage(summary::summary_engine::ModelManagerState(Arc::new(tokio::sync::Mutex::new(None))))
         .setup(|_app| {
             let verbose = cfg!(debug_assertions)
@@ -938,6 +940,7 @@ pub fn run() {
             audio::import::start_import_audio_command,
             audio::import::cancel_import_command,
             audio::import::is_import_in_progress_command,
+            background_jobs::list_background_jobs,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

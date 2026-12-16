@@ -390,7 +390,10 @@ pub async fn parakeet_download_model<R: Runtime>(
         let app_handle_clone = app_handle.clone();
         let model_name_clone = model_name.clone();
 
+        use crate::background_jobs::{Job, Task};
+        let job = Job::start(&app_handle, Task::Download(model_name.clone()), false);
         let progress_callback = Box::new(move |progress: DownloadProgress| {
+            job.progress(u32::from(progress.percent));
             log::info!(
                 "Parakeet download progress for {}: {:.1} MB / {:.1} MB ({:.1} MB/s) - {}%",
                 model_name_clone, progress.downloaded_mb, progress.total_mb,

@@ -345,6 +345,8 @@ impl SummaryService {
         template_id: String,
         summary_language: Option<String>,
     ) {
+        use crate::background_jobs::{Job, Task};
+        let _job = Job::start(&_app, Task::Summary(meeting_id.clone()), false);
         let start_time = Instant::now();
         info!(
             "Starting background processing for meeting_id: {}",

@@ -125,9 +125,25 @@ html.dark .bearings-mark { filter: invert(1); }
 .bearings-helper-setup-link:hover { text-decoration: underline; }
 .bearings-audio-picker { min-height: 40px; }
 .bearings-audio-dialog { max-height: calc(100dvh - 24px); overflow: auto; width: min(470px, calc(100% - 24px)); }
+.bearings-jobs { margin: 0 0 20px; }
+.bearings-jobs ul { display: grid; gap: 12px; margin-top: 10px; }
+.bearings-jobs li { min-width: 0; }
+.bearings-job-row, .bearings-job-status { display: flex; align-items: center; gap: 6px; color: var(--bearings-muted); }
+.bearings-job-row { justify-content: space-between; flex-wrap: wrap; font-size: 15px; }
+.bearings-job-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bearings-job-name strong { color: var(--bearings-ink); font-weight: 650; }
+.bearings-job-status { flex: none; font-size: 14px; font-variant-numeric: tabular-nums; }
+.bearings-job-status strong, .bearings-job-status svg { color: var(--bearings-indigo); }
+.bearings-job-track { height: 6px; overflow: hidden; margin-top: 5px; background: var(--bearings-line); border-radius: 6px; }
+.bearings-job-track > div { height: 100%; background: var(--bearings-indigo); border-radius: inherit; }
+.bearings-job-track:not([aria-valuenow]) > div { width: 32%; transform: translateX(106%); }
+@media (prefers-reduced-motion: no-preference) {
+  .bearings-job-track:not([aria-valuenow]) > div { animation: bearings-job-progress 1.6s ease-in-out infinite alternate; }
+  @keyframes bearings-job-progress { from { transform: translateX(0); } to { transform: translateX(212.5%); } }
+}
 .bearings-library { min-width: 0; }
 .bearings-library-heading { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.bearings-library-heading h2 { font-size: 19px; font-weight: 670; }
+.bearings-library-heading h2, .bearings-jobs h2 { font-size: 19px; font-weight: 670; }
 .bearings-library-all { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; color: var(--bearings-indigo); }
 .bearings-library-all:hover { text-decoration: underline; }
 .bearings-library-search { display: flex; align-items: center; gap: 8px; min-height: 44px; width: min(100%, 244px); border: 1px solid var(--bearings-control-line); border-radius: 8px; padding: 0 10px; background: var(--bearings-control); }

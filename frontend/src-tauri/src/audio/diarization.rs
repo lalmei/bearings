@@ -65,12 +65,15 @@ pub async fn label_meeting_speakers<R: tauri::Runtime>(
         }
         static JOB: Mutex<()> = Mutex::const_new(());
         let automatic = automatic.unwrap_or(false);
+        use crate::background_jobs::{Job, Task};
+        let job = Job::start(&app, Task::SpeakerLabels(meeting_id.clone()), automatic);
         let _guard = if automatic {
             JOB.lock().await
         } else {
             JOB.try_lock()
                 .map_err(|_| "Speaker labeling is already running.")?
         };
+        job.set_queued(false);
         let pool = state.db_manager.pool();
         let folder = sqlx::query_scalar::<_, Option<String>>(
             "SELECT folder_path FROM meetings WHERE id = ?",

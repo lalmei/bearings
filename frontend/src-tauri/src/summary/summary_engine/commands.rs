@@ -155,7 +155,10 @@ pub async fn builtin_ai_download_model<R: Runtime>(
     // Completion event is emitted AFTER download task fully finishes (validation, etc.)
     let app_clone = app.clone();
     let model_name_clone = model_name.clone();
+    use crate::background_jobs::{Job, Task};
+    let job = Job::start(&app, Task::Download(model_name.clone()), false);
     let progress_callback = Box::new(move |progress: DownloadProgress| {
+        job.progress(u32::from(progress.percent));
         let _ = app_clone.emit(
             "builtin-ai-download-progress",
             serde_json::json!({

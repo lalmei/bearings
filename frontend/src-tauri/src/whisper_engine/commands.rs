@@ -433,7 +433,12 @@ pub async fn whisper_download_model(
         let app_handle_clone = app_handle.clone();
         let model_name_clone = model_name.clone();
 
+        use crate::background_jobs::{Job, Task};
+        let job = Job::start(&app_handle, Task::Download(model_name.clone()), false);
+        // The engine drops its callback before validating the final file.
+        let progress_job = job.clone();
         let progress_callback = Box::new(move |progress: u8| {
+            progress_job.progress(u32::from(progress));
             log::info!("Download progress for {}: {}%", model_name_clone, progress);
 
             // Emit download progress event

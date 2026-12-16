@@ -271,6 +271,8 @@ pub async fn pull_ollama_model<R: Runtime>(
         }
     }
 
+    use crate::background_jobs::{Job, Task};
+    let job = Job::start(&app_handle, Task::Download(model_name.clone()), false);
     // Mark model as downloading
     {
         let mut downloading = DOWNLOADING_MODELS.write().await;
@@ -384,6 +386,7 @@ pub async fn pull_ollama_model<R: Runtime>(
                                 }),
                             );
 
+                            job.progress(u32::from(progress));
                             last_progress = progress;
                         }
                     }
