@@ -10,6 +10,7 @@ export type CallReply = {
   heard: string;
   at?: number;
   status: 'checking' | 'answer' | 'missing' | 'incomplete' | 'unavailable';
+  provider?: 'Codex';
   answeredInConversation?: boolean;
   result?: CallResult;
 };
@@ -42,7 +43,7 @@ export function withConversationAnswer(reply: CallReply | null, notes: CallNote[
     && item.text === reply.heard);
   if (!note?.answer) return reply;
   const { text, at } = note.answer;
-  return { ...reply, status: 'answer', answeredInConversation: true, result: {
+  return { ...reply, provider: undefined, status: 'answer', answeredInConversation: true, result: {
     kind: 'brief', topic: 'Answered in the conversation', advice: text, sources: [{
       id: 1, name: 'Conversation', line: 1, heading: at === undefined ? 'Later reply' : formatCallTime(at), excerpt: text,
     }],

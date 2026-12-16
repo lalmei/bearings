@@ -6,12 +6,13 @@ import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { Pin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { CallCodexPicker, type CallCodexSelection } from './CallCodexPicker';
 import { LiveCallNotes } from '@/components/LiveCallNotes';
 import { LiveCallReply } from '@/components/LiveCallReply';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { useTranscripts } from '@/contexts/TranscriptContext';
-import { callTurnKey, decodeCallResult, indexCallSources, mergeCallTurns, prepareCallTurn, suggestWithoutModel, type CallHighlight, type CallSource } from '@/lib/call-helper';
+import { callTerms, callTurnKey, decodeCallResult, indexCallSources, mergeCallTurns, prepareCallTurn, suggestWithoutModel, type CallPassage, type CallHighlight, type CallSource } from '@/lib/call-helper';
 import { SpeakerHistory, type Speakers } from '@/components/SpeakerIdentity';
 import { ConversationCatchUp } from '@/components/ConversationCatchUp';
 import { readConversation } from '@/lib/conversation';
@@ -52,6 +53,17 @@ export function CallHelper({
   const recording = isRecording && !isStopping;
   const [files, setFiles] = useState<CallSource[]>([]);
   const [project, setProject] = useState<string>();
+  const [codex, setCodex] = useState<CallCodexSelection | null>(null);
+  const [codexNotice, setCodexNotice] = useState('');
+  const codexRequest = useRef<string | null>(null);
+  const cancelCodex = useCallback(() => {
+    const id = codexRequest.current;
+    if (!id) return;
+    codexRequest.current = null;
+    inFlight.current = null;
+    void invoke('call_codex_cancel', { requestId: id }).catch(() => {});
+  }, []);
+  useEffect(() => cancelCodex, [cancelCodex]);
   const [fileError, setFileError] = useState('');
   const [model, setModel] = useState<string | null>();
   const [modelRetry, setModelRetry] = useState(0);
@@ -82,18 +94,22 @@ export function CallHelper({
       if (!previousRecording.current) return;
       previousRecording.current = false;
       setFiles([]);
+      setCodex(null);
       setProject(undefined);
       scopedMeeting.current = null;
     } else {
       if (previousRecording.current && scopedMeeting.current === currentMeetingId) return;
       if (previousRecording.current && scopedMeeting.current && currentMeetingId) {
         setFiles([]);
+        setCodex(null);
         setProject(undefined);
       }
       previousRecording.current = true;
       scopedMeeting.current = currentMeetingId;
     }
     epoch.current++;
+    cancelCodex();
+    setCodexNotice('');
     pending.current = [];
     seen.current.clear();
     setChecking(null);
@@ -131,6 +147,7 @@ export function CallHelper({
       if (previous?.text === meaning) continue;
       seen.current.set(key, { text: meaning, id: turn.id });
       if (previous !== undefined) {
+        if (inFlight.current?.key === key) cancelCodex();
         pending.current = pending.current.filter(request => request.key !== key);
         setQueue(items => items.filter(item => item.key !== key));
         setPinned(item => item?.key === key ? null : item);
@@ -163,7 +180,7 @@ export function CallHelper({
         const result = suggestWithoutModel(request.heard, request.sources);
         publish({ ...reply, status: result.kind === 'ask' ? 'incomplete' : 'answer', result });
       }
-      if (!model) {
+      if (!model && !codex) {
         publishLocalSuggestion();
         return;
       }
@@ -176,6 +193,24 @@ export function CallHelper({
       inFlight.current = request;
       setChecking(request);
       try {
+        if (codex) {
+          const id = crypto.randomUUID();
+          codexRequest.current = id;
+          const answer = await invoke<{ raw: string; sources: CallPassage[] }>('call_codex_answer', {
+            requestId: id,
+            question: {
+              projectId: codex.project.id, chatId: codex.chat?.id ?? null,
+              terms: [...new Set([...callTerms(request.heard), ...callTerms(request.context).slice(-8)])].slice(0, 32),
+              utterance: request.heard, context: request.context, sources: request.sources,
+            },
+          });
+          if (codexRequest.current !== id || !isCurrent()) return;
+          const result = decodeCallResult(answer.raw, answer.sources);
+          if (!result) throw new Error('Invalid Codex reply');
+          setCodexNotice('');
+          publish({ ...reply, provider: 'Codex', status: result.kind === 'ask' ? 'incomplete' : 'answer', result });
+          return;
+        }
         const raw = await invoke<string>('call_helper_suggest', {
           model, utterance: request.heard, context: request.context, sources: request.sources, manual: false,
         });
@@ -188,18 +223,20 @@ export function CallHelper({
         publish({ ...reply, status: result.kind === 'brief' ? 'answer' : 'incomplete', result });
       } catch {
         if (isCurrent() && inFlight.current === request) {
+          if (codex) setCodexNotice('Codex couldn’t answer. Using the call context for this question.');
           publishLocalSuggestion();
         }
       } finally {
-        if (inFlight.current === request) { inFlight.current = null; }
+        if (inFlight.current === request) { inFlight.current = null; codexRequest.current = null; }
         setChecking(item => item === request ? null : item);
       }
     }, 200);
     return () => window.clearInterval(timer);
-  }, [recording, currentMeetingId, paused, isPaused, model]);
+  }, [recording, currentMeetingId, paused, isPaused, model, codex]);
 
   useEffect(() => {
     if (!isPaused) return;
+    cancelCodex();
     epoch.current++;
     pending.current = [];
     setChecking(null);
@@ -213,7 +250,7 @@ export function CallHelper({
   }, [recording, currentMeetingId, notes]);
 
   const presentation: CallReply | null = active ?? (checking ? {
-    status: 'checking', key: checking.key, highlight: checking.highlight, heard: checking.heard, at: checking.at,
+    provider: codex ? 'Codex' : undefined, status: 'checking', key: checking.key, highlight: checking.highlight, heard: checking.heard, at: checking.at,
   } : null);
   useEffect(() => { onHighlight(presentation?.highlight ?? null); }, [active, checking, onHighlight]);
 
@@ -223,6 +260,7 @@ export function CallHelper({
         channel.current?.postMessage({ snapshot: snapshot.current });
         break;
       case 'pause':
+        cancelCodex();
         epoch.current++;
         pending.current = [];
         setChecking(null);
@@ -302,6 +340,7 @@ export function CallHelper({
       const selected = await Promise.all(chosen.map(async file => ({ name: projectFolder ? file.webkitRelativePath || file.name : file.name, text: await file.text() })));
       if (runtime.current.currentMeetingId === meeting) {
         epoch.current++;
+        cancelCodex();
         pending.current = [];
         setChecking(null);
         setActive(null);
@@ -321,7 +360,8 @@ export function CallHelper({
       {presentation ? <LiveCallReply reply={presentation} /> : (
         <p role="status" className="bearings-helper-status">{paused ? 'Suggestions paused. Notes continue.' : transcripts.length ? 'Listening' : 'No suggestions yet'}</p>
       )}
-      {model === null && <Button variant="ghost" size="sm" onClick={() => setModelRetry(value => value + 1)}>Check model again</Button>}
+      {codexNotice && <p role="status">{codexNotice}</p>}
+      {model === null && !codex && <Button variant="ghost" size="sm" onClick={() => setModelRetry(value => value + 1)}>Check model again</Button>}
       <div className="flex flex-wrap gap-1">
         {active?.result && <>
           <Button variant="outline" size="sm" onClick={() => act('pin')} aria-pressed={pinned?.key === active.key}><Pin size={14} />{pinned?.key === active.key ? 'Pinned' : 'Pin'}</Button>
@@ -335,7 +375,7 @@ export function CallHelper({
   );
   const materials = (
     <details className="bearings-materials">
-      <summary>{project ? project + ' · ' : ''}{files.length ? files.length + ' linked ' + (files.length === 1 ? 'material' : 'materials') : 'Linked materials'}</summary>
+      <summary>{codex ? codex.project.name + ' · ' : project ? project + ' · ' : ''}{files.length ? files.length + ' linked ' + (files.length === 1 ? 'material' : 'materials') : 'Linked materials'}</summary>
       <div className="bearings-materials-menu">
         <label className="block">Link material for this call
           <input className="mt-1 block max-w-full" type="file" multiple accept=".txt,.md,.tex,.csv,.tsv" onChange={event => void loadFiles(event)} />
@@ -344,8 +384,16 @@ export function CallHelper({
           <input className="mt-1 block max-w-full" type="file" ref={allowDirectorySelection} onChange={event => void loadFiles(event, true)} />
         </label>
         {files.length > 0 && <p className="mt-2">{files.map(file => file.name).join(', ')}{' '}
-          <button className="underline" type="button" onClick={() => { epoch.current++; pending.current = []; setChecking(null); setActive(null); setPinned(null); setQueue([]); setFiles([]); setProject(undefined); }}>Remove links</button>
+          <button className="underline" type="button" onClick={() => { epoch.current++; cancelCodex(); pending.current = []; setChecking(null); setActive(null); setPinned(null); setQueue([]); setFiles([]); setProject(undefined); }}>Remove links</button>
         </p>}
+        <CallCodexPicker selection={codex} onSelect={value => {
+          epoch.current++;
+          cancelCodex();
+          pending.current = [];
+          setChecking(null);
+          setCodexNotice('');
+          setCodex(value);
+        }} />
         {fileError && <p role="status" className="bearings-helper-error mt-2">{fileError}</p>}
       </div>
     </details>

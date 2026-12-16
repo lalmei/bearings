@@ -31,6 +31,7 @@ pub struct CustomOpenAIConfig {
 }
 
 pub(crate) mod call_helper;
+pub(crate) mod call_codex;
 pub mod commands;
 pub(crate) mod language_detection;
 pub mod llm_client;
