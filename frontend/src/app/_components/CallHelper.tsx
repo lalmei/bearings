@@ -11,9 +11,11 @@ import { LiveCallReply } from '@/components/LiveCallReply';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { useTranscripts } from '@/contexts/TranscriptContext';
-import { callTurnKey, decodeCallResult, indexCallSources, mergeCallTurns, prepareCallTurn, type CallHighlight, type CallSource } from '@/lib/call-helper';
+import { callTurnKey, decodeCallResult, indexCallSources, mergeCallTurns, prepareCallTurn, suggestWithoutModel, type CallHighlight, type CallSource } from '@/lib/call-helper';
 import { SpeakerHistory, type Speakers } from '@/components/SpeakerIdentity';
-import { collectCallNotes, COMPACT_CALL_CHANNEL, saveLiveCallNotes, type CallNote, type CallReply, type CompactCallAction, type CompactCallSnapshot } from '@/lib/live-call';
+import { ConversationCatchUp } from '@/components/ConversationCatchUp';
+import { readConversation } from '@/lib/conversation';
+import { withConversationAnswer, COMPACT_CALL_CHANNEL, saveLiveCallNotes, type CallNote, type CallReply, type CompactCallAction, type CompactCallSnapshot } from '@/lib/live-call';
 
 const MAX_FILES = 8;
 const MAX_BYTES = 1024 * 1024;
@@ -45,17 +47,18 @@ export function CallHelper({
   const { isRecording, isPaused, isStopping, recordingId } = useRecordingState();
   const currentMeetingId = recordingId ? 'meeting-' + recordingId : null;
   const transcripts = useMemo(() => allTranscripts.filter(turn => turn.recording_id === recordingId), [allTranscripts, recordingId]);
-  const { transcriptModelConfig, modelConfig } = useConfig();
+  const { modelConfig } = useConfig();
   const configuredLiveModel = modelConfig.provider === 'builtin-ai' ? modelConfig.model : '';
   const recording = isRecording && !isStopping;
-  const localCaptions = ['localWhisper', 'parakeet'].includes(transcriptModelConfig.provider);
   const [files, setFiles] = useState<CallSource[]>([]);
   const [project, setProject] = useState<string>();
   const [fileError, setFileError] = useState('');
   const [model, setModel] = useState<string | null>();
   const [modelRetry, setModelRetry] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [active, setActive] = useState<CallReply | null>(null);
+  const conversation = useMemo(() => readConversation(transcripts), [transcripts]);
+  const [suggestion, setActive] = useState<CallReply | null>(null);
+  const active = useMemo(() => withConversationAnswer(suggestion, conversation.notes), [suggestion, conversation]);
   const visibleReply = useRef<CallReply | null>(null);
   visibleReply.current = active;
   const [pinned, setPinned] = useState<CallReply | null>(null);
@@ -103,7 +106,7 @@ export function CallHelper({
   }, [recording, currentMeetingId, setView]);
 
   useEffect(() => {
-    if (!recording || !localCaptions) {
+    if (!recording) {
       setModel(undefined);
       return;
     }
@@ -116,10 +119,10 @@ export function CallHelper({
     };
     prepare().catch(() => { if (!cancelled) setModel(null); });
     return () => { cancelled = true; };
-  }, [recording, localCaptions, modelRetry, configuredLiveModel]);
+  }, [recording, modelRetry, configuredLiveModel]);
 
   useEffect(() => {
-    if (!recording || !currentMeetingId || !localCaptions) return;
+    if (!recording || !currentMeetingId) return;
     const stable = mergeCallTurns(transcripts).filter(turn => !turn.is_partial && turn.text.trim());
     for (const [position, turn] of stable.entries()) {
       const key = callTurnKey(turn);
@@ -138,14 +141,14 @@ export function CallHelper({
       const prepared = prepareCallTurn(index, turn, stable.slice(Math.max(0, position - 30), position));
       if (prepared) pending.current.push({ ...prepared, key, at: turn.audio_start_time });
     }
-  }, [transcripts, currentMeetingId, recording, localCaptions, paused, isPaused, index]);
+  }, [transcripts, currentMeetingId, recording, paused, isPaused, index]);
 
   useEffect(() => {
     if (!recording || !currentMeetingId || paused || isPaused) return;
     const timer = window.setInterval(async () => {
       if (inFlight.current) return;
       const request = pending.current[0];
-      if (!request || (request.sources.length && model === undefined)) return;
+      if (!request) return;
       pending.current.shift();
       const reply = { key: request.key, highlight: request.highlight, heard: request.heard, at: request.at };
       function publish(result: CallReply) {
@@ -156,12 +159,12 @@ export function CallHelper({
           setActive(result);
         }
       }
-      if (!request.sources.length) {
-        publish({ ...reply, status: files.length ? 'incomplete' : 'missing' });
-        return;
+      function publishLocalSuggestion() {
+        const result = suggestWithoutModel(request.heard, request.sources);
+        publish({ ...reply, status: result.kind === 'ask' ? 'incomplete' : 'answer', result });
       }
       if (!model) {
-        publish({ ...reply, status: 'unavailable' });
+        publishLocalSuggestion();
         return;
       }
       const generation = epoch.current;
@@ -179,19 +182,21 @@ export function CallHelper({
         if (!isCurrent()) return;
         const result = decodeCallResult(raw, request.sources);
         if (!result) {
-          if (!/"kind"\s*:\s*"quiet"/.test(raw)) publish({ ...reply, status: 'unavailable' });
+          if (!/"kind"\s*:\s*"quiet"/.test(raw)) publishLocalSuggestion();
           return;
         }
         publish({ ...reply, status: result.kind === 'brief' ? 'answer' : 'incomplete', result });
       } catch {
-        if (isCurrent()) publish({ ...reply, status: 'unavailable' });
+        if (isCurrent() && inFlight.current === request) {
+          publishLocalSuggestion();
+        }
       } finally {
-        inFlight.current = null;
+        if (inFlight.current === request) { inFlight.current = null; }
         setChecking(item => item === request ? null : item);
       }
     }, 200);
     return () => window.clearInterval(timer);
-  }, [recording, currentMeetingId, paused, isPaused, model, files.length]);
+  }, [recording, currentMeetingId, paused, isPaused, model]);
 
   useEffect(() => {
     if (!isPaused) return;
@@ -200,7 +205,7 @@ export function CallHelper({
     setChecking(null);
   }, [isPaused]);
 
-  const notes = useMemo(() => [...collectCallNotes(transcripts), ...saved, ...(starredNotes ?? [])], [transcripts, saved, starredNotes]);
+  const notes = useMemo(() => [...conversation.notes, ...saved, ...(starredNotes ?? [])], [conversation, saved, starredNotes]);
 
   useEffect(() => {
     if (!recording || !currentMeetingId) return;
@@ -272,9 +277,10 @@ export function CallHelper({
       queued: recording ? queue.length : 0,
       paused: recording && paused,
       notes: recording ? notes.slice(-30) : [],
+      catchUp: recording ? conversation.catchUp : undefined,
     };
     channel.current?.postMessage({ snapshot: snapshot.current });
-  }, [recording, currentMeetingId, active, checking, pinned, queue.length, paused, notes]);
+  }, [recording, currentMeetingId, active, checking, pinned, queue.length, paused, notes, conversation]);
 
   const loadFiles = async (event: ChangeEvent<HTMLInputElement>, projectFolder = false) => {
     const all = Array.from(event.currentTarget.files ?? []);
@@ -313,7 +319,7 @@ export function CallHelper({
   const replyPanel = (
     <div id="live-call-reply" hidden={view !== 'reply'} className="space-y-2">
       {presentation ? <LiveCallReply reply={presentation} /> : (
-        <p role="status" className="bearings-helper-status">{!localCaptions ? 'Choose local Whisper or Parakeet for live suggestions.' : paused ? 'Suggestions paused. Notes continue.' : model === null ? 'The Built-in AI model is unavailable.' : transcripts.length ? 'Listening' : 'No suggestions yet'}</p>
+        <p role="status" className="bearings-helper-status">{paused ? 'Suggestions paused. Notes continue.' : transcripts.length ? 'Listening' : 'No suggestions yet'}</p>
       )}
       {model === null && <Button variant="ghost" size="sm" onClick={() => setModelRetry(value => value + 1)}>Check model again</Button>}
       <div className="flex flex-wrap gap-1">
@@ -324,7 +330,7 @@ export function CallHelper({
         {queue.length > 0 && <Button variant="outline" size="sm" onClick={() => act('next')}>Next answer ({queue.length})</Button>}
         {pinned && pinned.key !== active?.key && <Button variant="outline" size="sm" onClick={() => act('pinned')}>Show pinned reply</Button>}
       </div>
-      {openPoint && <p className="border-t pt-2"><strong>Still to cover</strong><br />{openPoint.text}</p>}
+      {openPoint && <p className="border-t pt-2"><strong>Open question</strong><br />{openPoint.text}</p>}
     </div>
   );
   const materials = (
@@ -362,9 +368,11 @@ export function CallHelper({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2>{view === 'recap' ? 'Catch me up' : 'Notes'}</h2>
-            {view === 'recap' && <Button variant="outline" size="sm" onClick={() => setView('reply')}>Back to call</Button>}
+           {view === 'recap' && <Button variant="outline" size="sm" onClick={() => setView('reply')}>Back to conversation</Button>}
           </div>
-          <LiveCallNotes notes={notes} recap={view === 'recap'} />
+          {view === 'recap'
+            ? <ConversationCatchUp key={currentMeetingId} current={conversation.catchUp} />
+            : <LiveCallNotes notes={notes} />}
         </div>, notesAnchor,
       )}
     </section>

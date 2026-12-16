@@ -92,7 +92,7 @@ async fn suggest(
         "If a supplied source adds a useful relevant fact, return kind brief. State at most two concise sentences and cite ",
         "only the numeric IDs of passages that explicitly support your claims. Do not add facts from memory. ",
         "When asked for a person and only a team is named, treat the answer as partial. If a meaningful issue is only partly answered, return kind ask. State what the evidence supports and what is open, then put one short conversational question in followup. Leave followup empty for a complete answer. ",
-        "If no evidence answers the issue, use an empty sources array and state what is unavailable; ",
+        "If no passage answers the issue, suggest a short, speakable clarifying question as advice with kind ask, empty sources and empty followup; ",
         "never guess specifications, policies, prices or commitments. Don't repeat known details just to fill space. ",
         "On small talk or when you have nothing useful to add, return kind quiet. ",
         "Return exactly one JSON object and no markdown: ",

@@ -94,3 +94,30 @@ test('repeated partials and duplicate finals leave one corrected live turn', asy
   ]);
   assert.deepEqual(turns.map(turn => turn.id), ['correction']);
 });
+
+test('an unprepared call can cite an ordinary caption in the same turn', async () => {
+  const { prepareCallTurn, suggestWithoutModel } = await import('../../src/lib/call-helper.ts');
+  const heard = 'The venue doors open at nine. When do the venue doors open?';
+  const request = prepareCallTurn(indexCallSources([]), { id: '1', text: heard, audio_start_time: 65 }, []);
+  const reply = suggestWithoutModel(request.heard, request.sources);
+  assert.equal(reply.sources[0].heading, '01:05');
+  assert.equal(reply.sources[0].excerpt, 'The venue doors open at nine.');
+  assert.equal(reply.kind, 'brief');
+  assert.equal(heard.slice(request.highlight.start, request.highlight.end), request.heard);
+});
+
+test('without materials or a model, a blocker gets a follow-up and chatter stays quiet', async () => {
+  const { prepareCallTurn, suggestWithoutModel } = await import('../../src/lib/call-helper.ts');
+  const index = indexCallSources([]);
+  const prepare = text => prepareCallTurn(index, { id: '2', text }, [
+    { id: '1', text: 'We are blocked by the weather.', is_partial: true },
+  ]);
+  const request = prepare('We are blocked by the weather.');
+  assert.deepEqual(request.sources, []);
+  const reply = suggestWithoutModel(request.heard, []);
+  assert.equal(reply.kind, 'ask');
+  assert.match(reply.advice, /\?$/);
+  assert.ok(prepare('Who owns this?'));
+  assert.equal(prepare('How are you?'), undefined);
+  assert.equal(prepare('Thanks for coming.'), undefined);
+});

@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import Image from 'next/image';
 import { ArrowUpRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { LiveCallNotes } from '@/components/LiveCallNotes';
+import { ConversationCatchUp } from '@/components/ConversationCatchUp';
 import { LiveCallReply } from '@/components/LiveCallReply';
 import { RecordingAudioInputs } from '@/components/RecordingAudioInputs';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
@@ -74,8 +74,8 @@ export default function CompactCallHelper() {
       <div id="compact-call-body" hidden={collapsed} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
         {recap ? (
           <>
-            <Button size="sm" variant="outline" className="bg-card shadow-none" onClick={() => setRecap(false)}>Back to call</Button>
-            <LiveCallNotes notes={state?.notes ?? []} recap />
+            <Button size="sm" variant="outline" className="bg-card shadow-none" onClick={() => setRecap(false)}>Back to conversation</Button>
+            <ConversationCatchUp key={state?.meeting} current={state?.catchUp ?? {}} />
           </>
         ) : (
           <>

@@ -6,15 +6,15 @@ import type { CallReply } from '@/lib/live-call';
 export function LiveCallReply({ reply }: { reply: CallReply }) {
   const { result } = reply;
   const status = {
-    checking: 'Checking linked materials…',
+    checking: 'Checking the conversation…',
     missing: 'Link material for this question.',
     unavailable: 'Couldn’t check the material. Check the Built-in AI model in Settings.',
     incomplete: 'The available evidence is incomplete.',
     answer: '',
   }[reply.status];
   return (
-    <section aria-label="Suggested reply" className="space-y-2 rounded-lg border border-[var(--bearings-control-line)] bg-[var(--bearings-lavender)] p-3 text-sm text-foreground">
-      {result && <h3 className="font-semibold text-primary">Suggested reply</h3>}
+    <section aria-label={reply.answeredInConversation ? 'Answered in the conversation' : 'Suggested reply'} className="space-y-2 rounded-lg border border-[var(--bearings-control-line)] bg-[var(--bearings-lavender)] p-3 text-sm text-foreground">
+      {result && <h3 className="font-semibold text-primary">{reply.answeredInConversation ? 'Answered in the conversation' : 'Suggested reply'}</h3>}
       {status && <p role="status" className={reply.status === 'unavailable' ? 'text-destructive' : undefined}>{status}</p>}
       {result && <p className="font-medium">{result.advice}</p>}
       {result?.sources.map(source => (
