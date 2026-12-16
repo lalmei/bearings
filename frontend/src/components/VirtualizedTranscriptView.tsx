@@ -12,7 +12,7 @@ import type { CallHighlight } from "@/lib/call-helper";
 
 export interface VirtualizedTranscriptViewProps {
     /** Transcript segments to display */
-    segments: (TranscriptSegmentData & { starred?: boolean; speakerIdentity?: string })[];
+    segments: (TranscriptSegmentData & { starred?: boolean })[];
     highlight?: CallHighlight | null;
     onOpenHighlight?: () => void;
     onRenameSpeaker?: (label: string, trigger: HTMLButtonElement) => void;
@@ -148,7 +148,13 @@ const TranscriptSegment = memo(function TranscriptSegment({
                     </TooltipContent>
                 </Tooltip>
                 <div className="flex-1">
-                    {speakerLabel && <div className="bearings-speaker mb-0.5 text-xs font-medium" data-speaker-tone={speakerTone}>{speakerLabel}</div>}
+                    {speakerIdentity && onRenameSpeaker ? (
+                        <button type="button" className="bearings-speaker bearings-speaker-rename mb-0.5 text-sm font-medium"
+                            data-speaker-tone={speakerTone} aria-label={'Rename ' + speakerLabel}
+                            onClick={event => onRenameSpeaker(speakerIdentity, event.currentTarget)}>
+                            {speakerLabel}
+                        </button>
+                    ) : speakerLabel && <div className="bearings-speaker mb-0.5 text-xs font-medium" data-speaker-tone={speakerTone}>{speakerLabel}</div>}
                     {highlight ? (
                         <p className="text-base leading-relaxed text-gray-800">
                             {text.slice(0, highlight.start)}

@@ -1,7 +1,7 @@
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Turn {
-    speaker: usize,
-    start: f64,
+    pub(super) speaker: usize,
+    pub(super) start: f64,
     pub(super) end: f64,
 }
 
@@ -37,6 +37,14 @@ impl Timeline {
             *track = merged;
         }
         Self { speakers }
+    }
+
+    // Distinguish silence (an earlier label may still be useful) from competing voices.
+    pub fn has_speech(&self, start: f64, end: f64) -> bool {
+        self.speakers.iter().any(|track| {
+            let first = track.partition_point(|&(_, e)| e <= start);
+            track.get(first).is_some_and(|&(s, _)| s < end)
+        })
     }
 
     pub fn speaker(&self, start: f64, end: f64) -> Option<usize> {

@@ -931,6 +931,10 @@ pub fn run() {
             // Retranscription commands
             audio::diarization::supports_local_speaker_labels,
             audio::diarization::label_meeting_speakers,
+            audio::diarization::people::speaker_state,
+            audio::diarization::people::identify_speaker,
+            audio::diarization::people::forget_voice,
+            audio::diarization::people::speaker_history,
             audio::retranscription::start_retranscription_command,
             audio::retranscription::cancel_retranscription_command,
             audio::retranscription::is_retranscription_in_progress_command,

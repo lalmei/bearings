@@ -17,7 +17,14 @@ struct BearingsDiarizer {
     static func main() async {
         do {
             let args = CommandLine.arguments
-            if args.count == 3, args[1] == "--live" {
+            if args.count == 3, args[1] == "--embed" {
+                // A separate process keeps optional voice recognition off the caption path.
+                let models = try CampPlusModels.load(from: URL(fileURLWithPath: args[2]))
+                let audio = try samples(FileHandle.standardInput.readDataToEndOfFile())
+                guard (64_000...128_000).contains(audio.count) else { throw CocoaError(.fileReadCorruptFile) }
+                let vector = try await CampPlusEmbedder(models: models).embed(audio: audio)
+                FileHandle.standardOutput.write(try JSONEncoder().encode(vector))
+            } else if args.count == 3, args[1] == "--live" {
                 let diarizer = try await makeDiarizer(.fast32, directory: args[2])
                 try stream(diarizer)
             } else if args.count == 4 {

@@ -12,6 +12,7 @@ import { useConfig } from '@/contexts/ConfigContext';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { callTurnKey, decodeCallResult, indexCallSources, mergeCallTurns, prepareCallTurn, type CallHighlight, type CallSource } from '@/lib/call-helper';
+import { SpeakerHistory, type Speakers } from '@/components/SpeakerIdentity';
 import { collectCallNotes, COMPACT_CALL_CHANNEL, saveLiveCallNotes, type CallNote, type CallReply, type CompactCallAction, type CompactCallSnapshot } from '@/lib/live-call';
 
 const MAX_FILES = 8;
@@ -28,8 +29,10 @@ type Request = NonNullable<ReturnType<typeof prepareCallTurn>> & { key: string; 
 type CallHelperView = 'reply' | 'notes' | 'recap';
 
 export function CallHelper({
-  onHighlight, view, setView, inlineReplyAnchor, materialsAnchor, notesAnchor, starredNotes,
+  onHighlight, view, setView, inlineReplyAnchor, materialsAnchor, notesAnchor, starredNotes, people, activeSpeaker,
 }: {
+  people?: Speakers;
+  activeSpeaker?: string;
   onHighlight: (highlight: CallHighlight | null) => void;
   view: CallHelperView;
   setView: (view: CallHelperView) => void;
@@ -351,6 +354,8 @@ export function CallHelper({
           {paused ? 'Resume suggestions' : 'Pause suggestions'}
         </Button>
       </div>
+      {recording && currentMeetingId && people && <SpeakerHistory key={currentMeetingId} scope={currentMeetingId}
+        data={people} active={activeSpeaker ? people.confirmed[activeSpeaker] : undefined} />}
       {materialsAnchor && createPortal(materials, materialsAnchor)}
       {inlineReplyAnchor ? createPortal(replyPanel, inlineReplyAnchor) : replyPanel}
       {notesAnchor && view !== 'reply' && createPortal(

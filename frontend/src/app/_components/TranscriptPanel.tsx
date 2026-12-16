@@ -16,14 +16,14 @@ import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { usePermissionCheck } from '@/hooks/usePermissionCheck';
 import { ModalType } from '@/hooks/useModalState';
 import { useIsLinux } from '@/hooks/usePlatform';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { callTurnKey, mergeCallTurns, type CallHighlight } from '@/lib/call-helper';
 import { CallHelper } from './CallHelper';
 import { AudioSourceDialog } from './AudioSourceDialog';
 import { QuickShow } from './QuickShow';
 import { WorkspaceEmptyState } from '@/components/WorkspaceEmptyState';
 import type { CallNote } from '@/lib/live-call';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
+import { speakerName, useSpeakerIdentity } from '@/components/SpeakerIdentity';
 
 /**
  * TranscriptPanel Component
@@ -68,11 +68,9 @@ export function TranscriptPanel({
   const [starred, setStarred] = useState<{ recording: string | undefined; notes: CallNote[] }>();
   const scrollPaused = readingPosition?.recording === recordingId && readingPosition?.paused === true;
   const starredNotes = starred?.recording === recordingId ? starred?.notes : undefined;
-  const [speakerNames, setSpeakerNames] = useState<{ recording: string | undefined; names: Record<string, string> }>();
-  const [speakerToRename, setSpeakerToRename] = useState<string>();
-  const [speakerDraft, setSpeakerDraft] = useState('');
-  const renameTrigger = useRef<HTMLButtonElement | null>(null);
-  const activeNames = speakerNames?.recording === recordingId ? speakerNames?.names : undefined;
+  const { data: people, open: openSpeakerRename, editor } = useSpeakerIdentity(
+    recordingId ? 'meeting-' + recordingId : undefined, true,
+  );
   const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!workspace) return;
@@ -92,26 +90,14 @@ export function TranscriptPanel({
     return {
       id: turn.id, timestamp: turn.audio_start_time ?? 0, endTime: turn.audio_end_time,
       text: turn.text, confidence: turn.confidence,
-      speakerLabel: label && (activeNames?.[label] ?? label),
+      speakerLabel: label && speakerName(people, label),
       speakerIdentity: label || undefined,
       starred: starredNotes?.some(note => note.key === callTurnKey(turn)),
     };
-  }), [visibleTurns, liveSpeakerLabels, recordingId, starredNotes, activeNames]);
+  }), [visibleTurns, liveSpeakerLabels, recordingId, starredNotes, people]);
 
-  function openSpeakerRename(label: string, trigger: HTMLButtonElement) {
-    renameTrigger.current = trigger;
-    setSpeakerToRename(label);
-    setSpeakerDraft(activeNames?.[label] ?? label);
-  }
-
-  function renameSpeaker() {
-    const name = speakerDraft.trim();
-    if (!speakerToRename || !name) return;
-    setSpeakerNames({ recording: recordingId, names: { ...activeNames, [speakerToRename]: name } });
-    setSpeakerToRename(undefined);
-  }
-
-  const lastTurn = visibleTurns.filter(turn => !turn.is_partial && turn.text.trim()).at(-1);
+  const lastIndex = visibleTurns.findLastIndex(turn => !turn.is_partial && turn.text.trim());
+  const lastTurn = visibleTurns[lastIndex];
   const lastKey = lastTurn && callTurnKey(lastTurn);
   const lastStarred = starredNotes?.some(note => note.key === lastKey) ?? false;
 
@@ -225,7 +211,8 @@ export function TranscriptPanel({
             </div>
           </div>
           <aside className="bearings-call-helper-column">
-            <CallHelper onHighlight={setHighlight} view={callView} setView={setCallView}
+            <CallHelper people={people} activeSpeaker={segments[lastIndex]?.speakerIdentity}
+              onHighlight={setHighlight} view={callView} setView={setCallView}
               inlineReplyAnchor={narrow ? inlineReplyAnchor : null}
               materialsAnchor={materialsAnchor}
               notesAnchor={notesAnchor}
@@ -234,25 +221,7 @@ export function TranscriptPanel({
           </aside>
         </div>
         <section className="bearings-workspace-pane" ref={setNotesAnchor} hidden={callView === 'reply'} />
-        <Dialog open={Boolean(speakerToRename)} onOpenChange={open => { if (!open) setSpeakerToRename(undefined); }}>
-          <DialogContent className="bearings-quick-show" onCloseAutoFocus={event => {
-            if (renameTrigger.current?.isConnected) {
-              event.preventDefault();
-              renameTrigger.current.focus();
-            }
-          }}>
-            <DialogTitle>Rename speaker</DialogTitle>
-            <DialogDescription>Apply this name to the speaker’s captions in this live session.</DialogDescription>
-            <form className="grid gap-4" onSubmit={event => { event.preventDefault(); renameSpeaker(); }}>
-              <label className="grid gap-2">
-                Speaker name
-                <input className="rounded-md border bg-background p-2" value={speakerDraft} maxLength={36} required
-                  onChange={event => setSpeakerDraft(event.target.value)} onFocus={event => event.target.select()} />
-              </label>
-              <DialogFooter><Button type="submit" disabled={!speakerDraft.trim()}>Save name</Button></DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+        {editor}
       </div>
     </>
   );

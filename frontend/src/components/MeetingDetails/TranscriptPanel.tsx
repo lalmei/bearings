@@ -6,6 +6,7 @@ import { WorkspaceEmptyState } from '@/components/WorkspaceEmptyState';
 import { Button } from '@/components/ui/button';
 import { VirtualizedTranscriptView } from '@/components/VirtualizedTranscriptView';
 import { TranscriptButtonGroup } from './TranscriptButtonGroup';
+import { useSpeakerIdentity } from '@/components/SpeakerIdentity';
 import { useMemo } from 'react';
 
 interface TranscriptPanelProps {
@@ -51,6 +52,7 @@ export function TranscriptPanel({
   meetingFolderPath,
   onRefetchTranscripts,
 }: TranscriptPanelProps) {
+  const speakers = useSpeakerIdentity(meetingId, false, onRefetchTranscripts);
   // Convert transcripts to segments if pagination is not used but we want virtualization
   const convertedSegments = useMemo(() => {
     if (usePagination && segments) {
@@ -63,12 +65,14 @@ export function TranscriptPanel({
       endTime: t.audio_end_time,
       text: t.text,
       speakerLabel: t.speaker_label,
+      speakerIdentity: t.speaker_key,
       confidence: t.confidence,
     }));
   }, [transcripts, usePagination, segments]);
 
   return (
     <div className="flex h-full min-w-0 w-full bg-background flex-col relative @container">
+      {speakers.editor}
       {/* Title area */}
       <div className="p-4 border-b border-border">
         <TranscriptButtonGroup
@@ -86,6 +90,7 @@ export function TranscriptPanel({
       <div className="flex-1 overflow-hidden pb-4">
         <VirtualizedTranscriptView
           segments={convertedSegments}
+          onRenameSpeaker={meetingId ? speakers.open : undefined}
           isRecording={isRecording}
           isPaused={false}
           isProcessing={false}

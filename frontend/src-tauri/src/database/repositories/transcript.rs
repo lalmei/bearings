@@ -100,8 +100,15 @@ impl TranscriptsRepository {
                 .await?;
         }
 
+        if let Some(key) = recording_key {
+            crate::audio::diarization::people::attach(&mut transaction, key, &meeting_id).await?;
+        }
+
         // Commit the transaction
         transaction.commit().await?;
+        if let Some(key) = recording_key {
+            crate::audio::diarization::people::release(key);
+        }
 
         Ok(meeting_id)
     }

@@ -47,6 +47,23 @@ if [[ ! -f "$live_model/.revision-$revision" ]]; then
   trap - EXIT
 fi
 
+# The CAM++ weights stay in the local profile, outside the application bundle.
+voice="$profile/campplus-v2"
+if [[ ! -d "$voice" ]]; then
+  stage=$(mktemp -d "$profile/.campplus-XXXXXX")
+  trap 'rm -rf -- "$stage"' EXIT
+  voice_base=https://huggingface.co/FluidInference/campplus-coreml/resolve/f316edbc70d9023a94aaf8965538aba4330dc28e
+  while read -r digest part; do
+    mkdir -p "$stage/$(dirname "$part")"
+    curl --disable -fsSL --retry 2 "$voice_base/$part" -o "$stage/$part"
+  done < "$package/campplus-v2.sha256"
+  (cd "$stage" && shasum -a 256 -c "$package/campplus-v2.sha256")
+  mv "$stage" "$voice"
+  trap - EXIT
+else
+  (cd "$voice" && shasum -a 256 -c "$package/campplus-v2.sha256")
+fi
+
 # SwiftPM may resolve this upstream binary even with the text-processing trait off.
 # Seed a project-local cache with the exact checksum in FluidAudio's manifest.
 cache="$root/target/nemotron-swift-cache"
