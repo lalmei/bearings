@@ -11,9 +11,8 @@ import { LiveCallReply } from '@/components/LiveCallReply';
 import { useConfig } from '@/contexts/ConfigContext';
 import { useRecordingState } from '@/contexts/RecordingStateContext';
 import { useTranscripts } from '@/contexts/TranscriptContext';
-import { callTurnKey, decodeCallResult, FINAL_MODELS, indexCallSources, mergeCallTurns, prepareCallTurn, setCallHelperFinalPass, type CallHighlight, type CallSource } from '@/lib/call-helper';
+import { callTurnKey, decodeCallResult, indexCallSources, mergeCallTurns, prepareCallTurn, type CallHighlight, type CallSource } from '@/lib/call-helper';
 import { collectCallNotes, COMPACT_CALL_CHANNEL, saveLiveCallNotes, type CallNote, type CallReply, type CompactCallAction, type CompactCallSnapshot } from '@/lib/live-call';
-import type { RawModelInfo } from '@/hooks/useTranscriptionModels';
 
 const MAX_FILES = 8;
 const MAX_BYTES = 1024 * 1024;
@@ -52,8 +51,6 @@ export function CallHelper({
   const [fileError, setFileError] = useState('');
   const [model, setModel] = useState<string | null>();
   const [modelRetry, setModelRetry] = useState(0);
-  const [finalModel, setFinalModel] = useState<string>();
-  const [finalEnabled, setFinalEnabled] = useState(false);
   const [paused, setPaused] = useState(false);
   const [active, setActive] = useState<CallReply | null>(null);
   const visibleReply = useRef<CallReply | null>(null);
@@ -115,10 +112,6 @@ export function CallHelper({
       if (!cancelled) setModel(available);
     };
     prepare().catch(() => { if (!cancelled) setModel(null); });
-    invoke<RawModelInfo[]>('whisper_get_available_models').then(models => {
-      if (!cancelled) setFinalModel(FINAL_MODELS.find(name => models.some(item => item.name === name && item.status === 'Available')));
-    }).catch(() => { if (!cancelled) setFinalModel(undefined); });
-    setFinalEnabled(false);
     return () => { cancelled = true; };
   }, [recording, localCaptions, modelRetry, configuredLiveModel]);
 
@@ -369,14 +362,6 @@ export function CallHelper({
           <LiveCallNotes notes={notes} recap={view === 'recap'} />
         </div>, notesAnchor,
       )}
-      {recording && finalModel && <label className="flex items-center gap-2 text-xs text-[var(--bearings-muted)]">
-        <input type="checkbox" checked={finalEnabled} onChange={event => {
-          const checked = event.target.checked;
-          if (setCallHelperFinalPass(checked ? finalModel : undefined)) setFinalEnabled(checked);
-          else setFileError('Wait for recording to start, then try again.');
-        }} />
-        Final transcript with Whisper {finalModel}
-      </label>}
     </section>
   );
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isAdviceTrigger, retrieveNote, setCallHelperFinalPass, takeCallHelperFinalPass } from '../../src/lib/call-helper.ts';
+import { isAdviceTrigger, retrieveNote } from '../../src/lib/call-helper.ts';
 
 test('detects questions and discussion cues, not routine talk', () => {
   for (const sentence of ['When is our next review', 'Can you check that for us?', 'We need to confirm the fee before we agree.']) {
@@ -15,22 +15,6 @@ test('retrieves a bounded excerpt from supplied notes only', () => {
   const notes = 'The scope has three technical workstreams.\n\nThe trial budget is $4,000 and includes installation.';
   assert.match(retrieveNote(notes, 'What is in the trial budget?'), /\$4,000/);
   assert.equal(retrieveNote(notes, 'When does the conference start?', 'trial budget'), undefined);
-});
-
-test('final pass is opt-in, one shot, and scoped to one recording', () => {
-  const data = new Map();
-  const storage = { getItem: key => data.get(key) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
-  assert.equal(setCallHelperFinalPass('large-v3', storage), false);
-  data.set('indexeddb_current_meeting_id', 'first');
-  assert.equal(setCallHelperFinalPass('large-v3', storage), true);
-  assert.equal(takeCallHelperFinalPass(storage), 'large-v3');
-  assert.equal(takeCallHelperFinalPass(storage), undefined);
-  setCallHelperFinalPass('large-v3', storage);
-  data.set('indexeddb_current_meeting_id', 'second');
-  assert.equal(takeCallHelperFinalPass(storage), undefined);
-  setCallHelperFinalPass('large-v3', storage);
-  setCallHelperFinalPass(undefined, storage);
-  assert.equal(takeCallHelperFinalPass(storage), undefined);
 });
 
 const { decodeCallResult, indexCallSources, lookupCallContext, shouldReviewCallTurn } =

@@ -2,8 +2,7 @@ import { retainLiveCallNotes } from '@/lib/live-call';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { listen } from '@tauri-apps/api/event';
-import { invoke } from '@tauri-apps/api/core';
-import { takeCallHelperFinalPass } from '@/lib/call-helper';
+import { finishRecordingTranscript } from '@/lib/finish-recording-transcript';
 import { toast } from 'sonner';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
@@ -14,44 +13,6 @@ import {
   applyPinnedSummaryLanguageToMeeting,
   detectAndCacheSummaryLanguage,
 } from '@/lib/summary-language-preferences';
-
-async function finishRecordingTranscript(
-  meetingId: string,
-  folderPath: string | null,
-  finalModel: string | undefined,
-  hasTranscript: boolean,
-) {
-  if (!folderPath) {
-    if (finalModel) toast.warning('No saved audio was available for the Whisper pass. The live transcript was kept.');
-    return;
-  }
-
-  if (finalModel) {
-    toast.info('Preparing the final transcript with Whisper.');
-    try {
-      await invoke('call_helper_finalize', { meetingId, model: finalModel });
-      hasTranscript = true;
-      toast.success('Whisper final transcript is ready.');
-    } catch {
-      toast.warning('Final transcription did not finish. The live transcript was kept.');
-    }
-  }
-
-  if (!hasTranscript) return;
-  try {
-    if (await invoke<boolean>('supports_local_speaker_labels')) {
-      const notification = toast.loading('Labeling speakers on this Mac…');
-      try {
-        const count = await invoke<number>('label_meeting_speakers', { meetingId, automatic: true });
-        toast.success(`Labeled ${count} transcript ${count === 1 ? 'segment' : 'segments'}`, { id: notification });
-      } catch (error) {
-        toast.warning('Could not label speakers automatically', { id: notification, description: String(error) });
-      }
-    }
-  } catch {
-    // Checking optional support should never interrupt saving a recording.
-  }
-}
 
 type SummaryStatus = 'idle' | 'processing' | 'summarizing' | 'regenerating' | 'completed' | 'error';
 
@@ -328,8 +289,7 @@ export function useRecordingStop(
           console.log('   Transcripts:', freshTranscripts.length);
           console.log('   folder_path:', folderPath);
 
-          const finalModel = takeCallHelperFinalPass();
-          void finishRecordingTranscript(meetingId, folderPath, finalModel, freshTranscripts.length > 0);
+          void finishRecordingTranscript(meetingId, folderPath, freshTranscripts.length > 0);
 
           // Mark meeting as saved in IndexedDB (for recovery system)
           try {
@@ -371,7 +331,7 @@ export function useRecordingStop(
             action: {
               label: 'View session',
               onClick: () => {
-                router.push(`/meeting-details?id=${meetingId}&source=${finalModel ? "call-helper" : "recording"}`);
+                router.push(`/meeting-details?id=${meetingId}&source=recording`);
               }
             },
             duration: 10000,
