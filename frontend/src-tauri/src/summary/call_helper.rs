@@ -182,6 +182,23 @@ fn complete_ownership_followup(answer: String, question: &str, sources: &[CallEv
     answer
 }
 
+/// Directory pickers expose relative names only. Key the local vocabulary by
+/// the linked file set without retaining file paths or hashing document text.
+#[tauri::command]
+pub fn vocabulary_folder_id(mut paths: Vec<String>) -> String {
+    use sha2::{Digest, Sha256};
+    paths.sort_unstable();
+    format!("folder:{:x}", Sha256::digest(paths.join("\0").as_bytes()))
+}
+
+#[test]
+fn vocabulary_folder_key_ignores_picker_order() {
+    let key = vocabulary_folder_id(vec!["notes/a.md".into(), "notes/b.md".into()]);
+    assert_eq!(key, vocabulary_folder_id(vec!["notes/b.md".into(), "notes/a.md".into()]));
+    assert_ne!(key, vocabulary_folder_id(vec!["notes/a.md".into()]));
+    assert!(!key.contains("notes"));
+}
+
 /// Open the compact helper in response to an explicit user action.
 #[tauri::command]
 pub async fn call_helper_window<R: Runtime>(

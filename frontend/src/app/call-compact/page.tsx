@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import Image from 'next/image';
-import { ArrowUpRight } from 'lucide-react';
+import { InterruptionMarker, LiveCallNotes } from '@/components/LiveCallNotes';
+import { VirtualizedTranscriptView } from '@/components/VirtualizedTranscriptView';
+import { VocabularyEditor } from '@/components/Vocabulary';
+import { TranscriptPlayback, useTranscriptPlayback } from '@/components/TranscriptPlayback';
+import { BookOpen, Rewind, ArrowUpRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ConversationCatchUp } from '@/components/ConversationCatchUp';
 import { LiveCallReply } from '@/components/LiveCallReply';
@@ -20,11 +24,14 @@ const replyStatus: Record<CallReply['status'], string> = {
 };
 
 export default function CompactCallHelper() {
-  const { isRecording, isPaused, activeDuration } = useRecordingState();
+  const { isRecording, isPaused, activeDuration, recordingId } = useRecordingState();
+  const player = useTranscriptPlayback({recordingId: isRecording ? recordingId : undefined});
+  const [vocabulary, setVocabulary] = useState(false);
   const [state, setState] = useState<CompactCallSnapshot | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [recap, setRecap] = useState(false);
+  const [tab, setTab] = useState('Call Helper');
+  const scroll = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
   const connection = useRef<BroadcastChannel | null>(null);
 
@@ -32,6 +39,7 @@ export default function CompactCallHelper() {
     const channel = new BroadcastChannel(COMPACT_CALL_CHANNEL);
     connection.current = channel;
     channel.onmessage = ({ data }) => {
+      if (data?.vocabularyError) setError(data.vocabularyError);
       if (data?.snapshot) setState(data.snapshot);
     };
     channel.postMessage({ action: 'sync' });
@@ -40,7 +48,8 @@ export default function CompactCallHelper() {
 
   useEffect(() => {
     setExpanded(false);
-    setRecap(false);
+    setTab('Call Helper');
+    setVocabulary(false);
   }, [state?.meeting]);
 
   function act(action: CompactCallAction) {
@@ -72,10 +81,36 @@ export default function CompactCallHelper() {
         <RecordingAudioInputs />
       </div>
       <div id="compact-call-body" hidden={collapsed} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-        {recap ? (
+        {isRecording && <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" disabled={player.pending} onClick={() => void player.replay()}><Rewind />Replay 15s</Button>
+          <Button size="sm" variant="outline" aria-pressed={vocabulary} onClick={() => setVocabulary(v => !v)}><BookOpen />Vocabulary</Button>
+        </div>}
+        {state?.meeting && !vocabulary && <nav aria-label="Compact session" className="flex flex-wrap gap-1">
+          {['Call Helper', 'Transcript', 'Notes'].map(label =>
+            <Button key={label} size="sm" variant="ghost" aria-pressed={tab === label}
+              className="aria-pressed:bg-card aria-pressed:text-primary" onClick={() => setTab(label)}>{label}</Button>)}
+        </nav>}
+        <TranscriptPlayback player={player} onReturn={() => {
+          setTab('Transcript');
+          requestAnimationFrame(() => {
+            if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+          });
+        }} />
+        {vocabulary ? <VocabularyEditor value={state?.vocabulary} close={() => setVocabulary(false)}
+          send={edit => { setError(''); connection.current?.postMessage({meeting: state?.meeting, edit}); }} /> : tab === 'Transcript' ? (
+          <div className="flex h-[45vh] flex-col rounded-lg bg-card">
+            <VirtualizedTranscriptView segments={state?.lines ?? []} workspaceScrollRef={scroll}
+              isRecording={isRecording} isPaused={isPaused} disableAutoScroll={!!player.clip.end}
+              onSeek={player.seek} playbackTime={player.clip.end ? player.clip.position : undefined}
+              onStar={star => connection.current?.postMessage({meeting: state?.meeting, star})} />
+            <InterruptionMarker notes={state?.notes} onSeek={player.seek} />
+          </div>
+        ) : tab === 'Notes' ? (
+          <LiveCallNotes notes={state?.notes ?? []} onSeek={at => { setTab('Transcript'); player.seek(at); }} />
+        ) : tab === 'Catch me up' ? (
           <>
-            <Button size="sm" variant="outline" className="bg-card shadow-none" onClick={() => setRecap(false)}>Back to conversation</Button>
-            <ConversationCatchUp key={state?.meeting} current={state?.catchUp ?? {}} />
+            <Button size="sm" variant="outline" className="bg-card shadow-none" onClick={() => setTab('Call Helper')}>Back to conversation</Button>
+            <ConversationCatchUp onSeek={player.seek} key={state?.meeting} current={state?.catchUp ?? {}} />
           </>
         ) : (
           <>
@@ -107,7 +142,7 @@ export default function CompactCallHelper() {
               {state?.pinned && state.pinned.key !== activeReply?.key && <Button variant="outline" size="sm" className="bg-card shadow-none" onClick={() => { act('pinned'); setExpanded(true); }}>Show pinned reply</Button>}
               {state?.meeting && <>
                 <Button variant="outline" size="sm" className="bg-card shadow-none aria-pressed:bg-secondary aria-pressed:text-primary" aria-pressed={state.paused} onClick={() => act('pause')}>{state.paused ? 'Resume suggestions' : 'Pause suggestions'}</Button>
-                <Button variant="outline" size="sm" className="bg-card shadow-none" onClick={() => setRecap(true)}>Catch me up</Button>
+                <Button variant="outline" size="sm" className="bg-card shadow-none" onClick={() => setTab('Catch me up')}>Catch me up</Button>
               </>}
             </div>
           </>

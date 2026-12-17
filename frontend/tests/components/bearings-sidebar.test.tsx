@@ -57,12 +57,12 @@ beforeEach(() => {
   displayName = '';
   Object.defineProperty(globalThis, 'document', { configurable: true, value: new EventTarget() });
   Object.defineProperty(globalThis, 'window', {
-    configurable: true, value: {
+    configurable: true, value: Object.assign(new EventTarget(), {
       clearTimeout, setTimeout,
       matchMedia: () => Object.assign(new EventTarget(), {
         matches: viewport <= 580,
       }),
-    },
+    }),
   });
 });
 afterEach(async () => {

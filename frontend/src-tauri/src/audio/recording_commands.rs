@@ -597,6 +597,7 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
     // A background task will process device events (hot-swap) without frontend polling.
     let device_event_receiver = manager.take_device_event_receiver();
     let session = manager.get_state().clone();
+    session.monitor_inputs();
     let recording_id = manager.recording_id();
 
     // Store the manager globally to keep it alive
@@ -826,6 +827,7 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     // A background task will process device events (hot-swap) without frontend polling.
     let device_event_receiver = manager.take_device_event_receiver();
     let session = manager.get_state().clone();
+    session.monitor_inputs();
     let recording_id = manager.recording_id();
 
     // Store the manager globally to keep it alive
@@ -1335,6 +1337,143 @@ pub async fn is_recording_paused() -> bool {
     }
 }
 
+pub(super) fn live_session(recording_id: uuid::Uuid) -> Result<Arc<super::RecordingState>, String> {
+    RECORDING_MANAGER
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|manager| recording_live() && manager.recording_id() == recording_id)
+        .map(|manager| manager.get_state().clone())
+        .ok_or_else(|| "This recording has ended.".into())
+}
+
+#[tauri::command]
+pub async fn retry_audio_input<R: Runtime>(
+    app: AppHandle<R>,
+    recording_id: uuid::Uuid,
+    microphone: bool,
+) -> Result<(), String> {
+    retry_stalled(&app, &live_session(recording_id)?, microphone, true).await
+}
+
+async fn retry_stalled<R: Runtime>(
+    app: &AppHandle<R>,
+    session: &Arc<super::RecordingState>,
+    microphone: bool,
+    manual: bool,
+) -> Result<(), String> {
+    let device = if microphone {
+        session.get_microphone_device()
+    } else {
+        session.get_system_device()
+    };
+    let device = device.ok_or("This source is off.")?;
+    if !session_live(session) || !session.begin_input_retry(microphone, manual) {
+        return Ok(());
+    }
+    struct Retrying<'a>(&'a super::RecordingState, bool);
+    impl Drop for Retrying<'_> {
+        fn drop(&mut self) {
+            self.0.end_input_retry(self.1);
+        }
+    }
+    let _retry = Retrying(session, microphone);
+    #[cfg(target_os = "linux")]
+    let result = swap_linux_stream(app, session, device, microphone, false).await;
+    #[cfg(not(target_os = "linux"))]
+    let result = {
+        let _ = app;
+        if microphone {
+            if MIC_SWAP_IN_PROGRESS
+                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                .is_err()
+            {
+                return Ok(());
+            }
+            struct Swap;
+            impl Drop for Swap {
+                fn drop(&mut self) {
+                    MIC_SWAP_IN_PROGRESS.store(false, Ordering::SeqCst);
+                }
+            }
+            let _swap = Swap;
+            // Reopen the selected device. Only the disconnect handler changes inputs.
+            let runtime = tokio::runtime::Handle::current();
+            let state = session.clone();
+            tokio::task::spawn_blocking(move || {
+                runtime.block_on(do_mic_swap(&device.name, &device.name, &state))
+            })
+            .await
+            .map_err(|_| "Microphone unavailable.")?
+            .map(|_| ())
+        } else {
+            reopen_system(session, device).await
+        }
+    };
+    result.map_err(|_| "Could not reconnect. Check your device and retry.".to_owned())?;
+    // Opening the device alone doesn't establish that samples resumed.
+    for _ in 0..20 {
+        if !session_live(session) || !session.is_active() || !session.input_stalled(microphone) {
+            return Ok(());
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    }
+    Err("Still waiting for audio. Check your device and retry.".into())
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn reopen_system(
+    session: &Arc<super::RecordingState>,
+    device: Arc<super::AudioDevice>,
+) -> Result<(), String> {
+    let old = {
+        let mut guard = RECORDING_MANAGER.lock().unwrap();
+        let manager = guard
+            .as_mut()
+            .filter(|m| recording_live() && Arc::ptr_eq(m.get_state(), session))
+            .ok_or("Session ended.")?;
+        if !session.is_active() || !session.input_stalled(false) {
+            return Ok(());
+        }
+        manager.take_system_stream_for_swap()
+    };
+    let state = session.clone();
+    let output = device.clone();
+    let runtime = tokio::runtime::Handle::current();
+    let stream = tokio::task::spawn_blocking(move || {
+        runtime.block_on(async move {
+            if let Some(old) = old {
+                let _ = old.stop().await;
+            }
+            if !session_live(&state) {
+                return Err("Session ended.");
+            }
+            super::stream::AudioStream::create(
+                output,
+                state,
+                super::recording_state::DeviceType::System,
+                None,
+            )
+            .await
+            .map_err(|_| "System audio unavailable.")
+        })
+    })
+    .await
+    .map_err(|_| "System audio unavailable.")??;
+    {
+        let mut guard = RECORDING_MANAGER.lock().unwrap();
+        if let Some(manager) = guard
+            .as_mut()
+            .filter(|m| recording_live() && Arc::ptr_eq(m.get_state(), session))
+        {
+            manager.set_system_stream_after_swap(stream, device);
+            return Ok(());
+        }
+    }
+    let _ = stream.stop().await;
+    Err("Session ended.".into())
+}
+
 /// Get detailed recording state
 #[tauri::command]
 pub async fn get_recording_state() -> serde_json::Value {
@@ -1498,12 +1637,10 @@ async fn do_mic_swap(device_name: &str, expected_device_name: &str, session: &Ar
         if !Arc::ptr_eq(manager.get_state(), session) {
             return Err("Session changed before hot-swap — aborting".to_string());
         }
-        #[cfg(target_os = "linux")]
         if manager.get_state().get_microphone_device().as_ref().map(|d| d.name.as_str()) != Some(expected_device_name) {
             return Ok(false);
         }
-        #[cfg(not(target_os = "linux"))]
-        let _ = expected_device_name;
+
         manager.take_mic_stream_for_swap()
     }; // lock released
 
@@ -1613,24 +1750,27 @@ fn spawn_device_event_processor<R: Runtime>(
         let mut default_attempts = [(String::new(), 0u8), (String::new(), 0u8)];
         #[cfg(target_os = "linux")]
         let mut audio_loss_since = None;
-        #[cfg(target_os = "linux")]
         let mut recovery_tick = tokio::time::interval_at(
             tokio::time::Instant::now() + std::time::Duration::from_secs(2),
             std::time::Duration::from_secs(2),
         );
-        #[cfg(target_os = "linux")]
         recovery_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         info!("[DEVICE_EVENTS] Background event processor started");
 
         loop {
             let event = tokio::select! {
                 event = receiver.recv() => { let Some(event) = event else { break; }; event },
-                _ = async {
-                    #[cfg(target_os = "linux")]
-                    recovery_tick.tick().await;
+                _ = recovery_tick.tick() => {
                     #[cfg(not(target_os = "linux"))]
-                    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-                } => {
+                    for microphone in [true, false] {
+                        if session.needs_input_retry(microphone) {
+                            let app = app.clone();
+                            let session = session.clone();
+                            tokio::spawn(async move {
+                                let _ = retry_stalled(&app, &session, microphone, false).await;
+                            });
+                        }
+                    }
                     #[cfg(target_os = "linux")]
                     {
                         let all_ended = {

@@ -63,3 +63,26 @@ test('a tall incoming caption follows live unless the reader has scrolled up or 
     act(() => view.unmount());
   }
 });
+
+test('timestamps and stars use the chosen line while playback follows the audio', () => {
+  const scroll = createRef<HTMLDivElement>();
+  const onSeek = mock((_time: number) => {});
+  const onStar = mock((_id: string) => {});
+  let view!: ReturnType<typeof create>;
+  act(() => { view = create(<VirtualizedTranscriptView isRecording workspaceScrollRef={scroll}
+    playbackTime={5.25} onSeek={onSeek} onStar={onStar}
+    segments={[{ id: 'a', timestamp: 0, text: 'One' }, { id: 'b', timestamp: 5, text: 'Two', starred: true }]} />); });
+  try {
+    const [a, b] = view.root.findAllByType('article');
+    expect(a.props['aria-current']).toBeUndefined();
+    expect(b.props['aria-current']).toBe('time');
+    b.findByProps({ 'aria-label': 'Play from 00:05' }).props.onClick();
+    const star = b.findByProps({ 'aria-label': 'Unstar line at 00:05' });
+    expect(star.props['aria-pressed']).toBe(true);
+    star.props.onClick();
+    expect(onSeek).toHaveBeenCalledWith(5);
+    expect(onStar).toHaveBeenCalledWith('b');
+  } finally {
+    act(() => view.unmount());
+  }
+});

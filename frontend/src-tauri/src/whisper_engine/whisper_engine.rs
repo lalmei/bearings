@@ -543,6 +543,12 @@ impl WhisperEngine {
     
     /// Transcribe audio with streaming support for partial results and adaptive quality
     pub async fn transcribe_audio_with_confidence(&self, audio_data: Vec<f32>, language: Option<String>) -> Result<(String, f32, bool)> {
+        self.transcribe_with_vocabulary(audio_data, language, "").await
+    }
+
+    pub(crate) async fn transcribe_with_vocabulary(
+        &self, audio_data: Vec<f32>, language: Option<String>, prompt: &str,
+    ) -> Result<(String, f32, bool)> {
         let ctx_lock = self.current_context.read().await;
         let ctx = ctx_lock.as_ref()
             .ok_or_else(|| anyhow!("No model loaded. Please load a model first."))?;
@@ -551,11 +557,17 @@ impl WhisperEngine {
         let hardware_profile = crate::audio::HardwareProfile::detect();
         let adaptive_config = hardware_profile.get_whisper_config();
 
+        // Borrow tokens for this inference only. Never mutate the shared live engine.
+        let tokens = if prompt.is_empty() { None } else { ctx.tokenize(prompt, 512).ok() };
         // ADAPTIVE parameters - optimized for current hardware
         let mut params = FullParams::new(SamplingStrategy::BeamSearch {
             beam_size: adaptive_config.beam_size as i32,
             patience: 1.0
         });
+
+        if let Some(tokens) = tokens.as_deref() {
+            params.set_tokens(tokens);
+        }
 
         // Configure with adaptive settings
         // If language is "auto" or None, use automatic language detection (pass None)

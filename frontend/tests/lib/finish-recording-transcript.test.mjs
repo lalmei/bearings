@@ -11,6 +11,8 @@ const label = 'label_meeting_speakers';
 const installed = { name: 'large-v3-q5_0', status: 'Available' };
 
 for (const scenario of [
+  { name: 'sends selected vocabulary only to the final Whisper pass', live: true, vocabulary: ['Terreaux'],
+    models: [installed], expected: [discover, initialize, finalize, supports, label] },
   { name: 'runs Whisper before labeling even with no live text', live: false,
     models: [{ name: 'large-v3-turbo', status: 'Available' }, installed, { name: 'large-v3', status: 'Missing' }],
     expected: [discover, initialize, finalize, supports, label] },
@@ -33,10 +35,10 @@ for (const scenario of [
       if (command === label) return 1;
     });
     try {
-      await finishRecordingTranscript('meeting-a', scenario.folder === null ? null : '/synthetic', scenario.live);
+      await finishRecordingTranscript('meeting-a', scenario.folder === null ? null : '/synthetic', scenario.live, scenario.vocabulary);
       assert.deepEqual(calls.map(([command]) => command), scenario.expected);
       for (const [command, args] of calls) {
-        if (command === finalize) assert.deepEqual(args, { meetingId: 'meeting-a', model: installed.name });
+        if (command === finalize) assert.deepEqual(args, { meetingId: 'meeting-a', model: installed.name, ...(scenario.vocabulary ? { vocabulary: scenario.vocabulary } : {}) });
         if (command === label) assert.deepEqual(args, { meetingId: 'meeting-a', automatic: true });
       }
     } finally {

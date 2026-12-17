@@ -39,7 +39,7 @@ type Snapshot = Vec<(String, String, Option<String>)>;
 
 enum Pass {
     Manual,
-    Automatic(Snapshot),
+    Automatic(Snapshot, String),
 }
 
 // Check under the same lock both start commands use, but never hold it during
@@ -119,7 +119,7 @@ async fn start_retranscription<R: Runtime>(
     model: Option<String>,
     provider: Option<String>,
 ) -> Result<RetranscriptionResult> {
-    let automatic = matches!(pass, Pass::Automatic(_));
+    let automatic = matches!(pass, Pass::Automatic(..));
     let use_parakeet = provider.as_deref() == Some("parakeet");
     let job = run_retranscription(
         &activity,
@@ -207,6 +207,7 @@ async fn transcribe_final_segment(
     model: &str,
     samples: Vec<f32>,
     language: Option<String>,
+    prompt: String,
 ) -> Result<(String, f32)> {
     loop {
         wait_for_idle(job, Some(engine)).await?;
@@ -227,7 +228,7 @@ async fn transcribe_final_segment(
     let worker = engine.clone();
     let runtime = tokio::runtime::Handle::current();
     let (text, confidence, _) = tokio::task::spawn_blocking(move || {
-        runtime.block_on(worker.transcribe_audio_with_confidence(samples, language))
+        runtime.block_on(worker.transcribe_with_vocabulary(samples, language, &prompt))
     }).await??;
     Ok((text, confidence))
 }
@@ -247,13 +248,13 @@ async fn run_retranscription<R: Runtime>(
     let audio_path = find_audio_file(&folder_path)?;
     let app_state = app.try_state::<AppState>().ok_or_else(|| anyhow!("App state not available"))?;
     let pool = app_state.db_manager.pool();
-    let automatic = matches!(pass, Pass::Automatic(_));
-    let original: Snapshot = match pass {
-        Pass::Automatic(original) => {
+    let automatic = matches!(pass, Pass::Automatic(..));
+    let (original, prompt): (Snapshot, String) = match pass {
+        Pass::Automatic(original, prompt) => {
             wait_for_idle(job, None).await?;
-            original
+            (original, prompt)
         }
-        Pass::Manual => sqlx::query_as(SNAPSHOT).bind(&meeting_id).fetch_all(pool).await?,
+        Pass::Manual => (sqlx::query_as(SNAPSHOT).bind(&meeting_id).fetch_all(pool).await?, String::new()),
     };
 
     // Determine which provider to use (default to whisper)
@@ -461,7 +462,7 @@ async fn run_retranscription<R: Runtime>(
         let (text, conf) = if automatic {
             let engine = whisper_engine.as_ref().unwrap();
             let model = model.as_deref().ok_or_else(|| anyhow!("Missing final pass model"))?;
-            transcribe_final_segment(job, engine, model, segment.samples, language.clone()).await?
+            transcribe_final_segment(job, engine, model, segment.samples, language.clone(), prompt.clone()).await?
         } else if use_parakeet {
             let engine = parakeet_engine.as_ref().unwrap();
             let text = engine
@@ -481,11 +482,7 @@ async fn run_retranscription<R: Runtime>(
         // Skip empty transcripts
         let trimmed = text.trim();
         if !trimmed.is_empty() {
-            debug!(
-                "Segment {}/{}: {:.1}s, conf={:.2}, text='{}'",
-                i + 1, processable_count, segment_duration_sec, conf,
-                if trimmed.len() > 80 { let mut end = 80; while !trimmed.is_char_boundary(end) { end -= 1; } &trimmed[..end] } else { trimmed }
-            );
+            debug!("Segment {}/{}: {:.1}s, conf={:.2}", i + 1, processable_count, segment_duration_sec, conf);
             all_transcripts.push((text, segment.start_timestamp_ms, segment.end_timestamp_ms));
             total_confidence += conf;
         } else {
@@ -923,6 +920,51 @@ pub async fn start_retranscription_command<R: Runtime>(
     })
 }
 
+// Keep the prompt small even when invoked outside the vocabulary editor.
+fn vocabulary_prompt(words: Vec<String>) -> String {
+    let mut seen = std::collections::HashSet::new();
+    let mut terms = Vec::new();
+    let mut bytes = 0;
+    for word in words {
+        let word = word.trim();
+        if word.is_empty()
+            || word.chars().any(char::is_control)
+            || word.chars().count() > 50
+            || !seen.insert(word.to_lowercase())
+        {
+            continue;
+        }
+        bytes += word.len() + if terms.is_empty() { 0 } else { 2 };
+        if bytes > 384 || terms.len() == 40 {
+            break;
+        }
+        terms.push(word.to_owned());
+    }
+    terms.join(", ")
+}
+
+#[test]
+fn vocabulary_is_bounded_and_preserves_spelling() {
+    assert_eq!(
+        vocabulary_prompt(vec![
+            "  Såra ".into(),
+            "SÅRA".into(),
+            "a\0b".into(),
+            "Jon".into()
+        ]),
+        "Såra, Jon"
+    );
+    assert!(
+        vocabulary_prompt(
+            (0..100)
+                .map(|i| format!("Test phrase number {i}"))
+                .collect()
+        )
+        .len()
+            <= 384
+    );
+}
+
 /// Call Helper uses a fixed local batch engine and waits for the result, so its UI
 /// can distinguish a finished pass from a job that was merely accepted.
 #[tauri::command]
@@ -930,6 +972,7 @@ pub async fn call_helper_finalize<R: Runtime>(
     app: AppHandle<R>,
     meeting_id: String,
     model: String,
+    vocabulary: Option<Vec<String>>,
 ) -> Result<RetranscriptionResult, String> {
     if !matches!(model.as_str(), "large-v3" | "large-v3-q5_0" | "large-v3-turbo" | "large-v3-turbo-q5_0") {
         return Err("An installed Whisper Large model is required".into());
@@ -949,7 +992,7 @@ pub async fn call_helper_finalize<R: Runtime>(
     let _guard = queue_final_pass().await;
     start_retranscription(
         job,
-        Pass::Automatic(original), app, meeting_id, meeting_folder_path,
+        Pass::Automatic(original, vocabulary_prompt(vocabulary.unwrap_or_default())), app, meeting_id, meeting_folder_path,
         Some("auto".into()), Some(model), Some("whisper".into()),
     )
         .await.map_err(|_| "Final pass could not complete. The saved transcript was kept.".into())
@@ -1031,7 +1074,7 @@ mod tests {
         let job = crate::background_jobs::Jobs::default().track(Task::FinalTranscript("test".into()), true, |_| {});
         let transcribe = || transcribe_final_segment(
             &job,
-            &engine, "large-v3-q5_0", samples.clone(), Some("en".into()),
+            &engine, "large-v3-q5_0", samples.clone(), Some("en".into()), "Terreaux".into(),
         );
         let (first, _) = transcribe().await.unwrap();
         assert!(first.to_lowercase().contains("friday"));

@@ -4,6 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } f
 import Image from 'next/image';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
+import { useVocabulary, VocabularyEditor } from '@/components/Vocabulary';
+import { editVocabulary, linkVocabulary, suggestTerms } from '@/lib/vocabulary';
+import { toast } from 'sonner';
 import { Pin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CallCodexPicker, type CallCodexSelection } from './CallCodexPicker';
@@ -32,8 +35,11 @@ type Request = NonNullable<ReturnType<typeof prepareCallTurn>> & { key: string; 
 type CallHelperView = 'reply' | 'notes' | 'recap';
 
 export function CallHelper({
-  onHighlight, view, setView, inlineReplyAnchor, materialsAnchor, notesAnchor, starredNotes, people, activeSpeaker,
+  vocabularyOpen, closeVocabulary, onSeek, onHighlight, view, setView, inlineReplyAnchor, materialsAnchor, notesAnchor, manualNotes, lines, onStar, people, activeSpeaker,
 }: {
+  vocabularyOpen: boolean;
+  closeVocabulary: () => void;
+  onSeek: (time: number) => void;
   people?: Speakers;
   activeSpeaker?: string;
   onHighlight: (highlight: CallHighlight | null) => void;
@@ -42,7 +48,9 @@ export function CallHelper({
   inlineReplyAnchor?: HTMLDivElement | null;
   materialsAnchor: HTMLDivElement | null;
   notesAnchor: HTMLElement | null;
-  starredNotes?: CallNote[];
+  manualNotes?: CallNote[];
+  lines: NonNullable<CompactCallSnapshot['lines']>;
+  onStar: (id: string) => void;
 }) {
   const { transcripts: allTranscripts } = useTranscripts();
   const { isRecording, isPaused, isStopping, recordingId } = useRecordingState();
@@ -54,6 +62,15 @@ export function CallHelper({
   const [files, setFiles] = useState<CallSource[]>([]);
   const [project, setProject] = useState<string>();
   const [codex, setCodex] = useState<CallCodexSelection | null>(null);
+  const [folderId, setFolderId] = useState<string>();
+  const projectId = codex ? 'codex:' + codex.project.id : project ? folderId : undefined;
+  const suggestions = useMemo(() => suggestTerms(files), [files]);
+  const vocabulary = useVocabulary(currentMeetingId ?? undefined, projectId, codex?.project.name ?? project, suggestions);
+  useEffect(() => {
+    if (!recording || !currentMeetingId) return;
+    try { linkVocabulary(currentMeetingId, projectId); }
+    catch { toast.error('Could not attach project vocabulary.'); }
+  }, [recording, currentMeetingId, projectId]);
   const [codexNotice, setCodexNotice] = useState('');
   const codexRequest = useRef<string | null>(null);
   const cancelCodex = useCallback(() => {
@@ -242,7 +259,7 @@ export function CallHelper({
     setChecking(null);
   }, [isPaused]);
 
-  const notes = useMemo(() => [...conversation.notes, ...saved, ...(starredNotes ?? [])], [conversation, saved, starredNotes]);
+  const notes = useMemo(() => [...conversation.notes, ...saved, ...(manualNotes ?? [])], [conversation, saved, manualNotes]);
 
   useEffect(() => {
     if (!recording || !currentMeetingId) return;
@@ -290,6 +307,8 @@ export function CallHelper({
       }
     }
   }, [active, pinned, queue]);
+  const starRef = useRef(onStar);
+  starRef.current = onStar;
   const actionRef = useRef(act);
   actionRef.current = act;
 
@@ -298,6 +317,17 @@ export function CallHelper({
     const connection = new BroadcastChannel(COMPACT_CALL_CHANNEL);
     channel.current = connection;
     connection.onmessage = ({ data }) => {
+      if (data?.star && data.meeting && data.meeting === snapshot.current.meeting) {
+        starRef.current(data.star);
+        return;
+      }
+      if (data?.edit && data.meeting && data.meeting === snapshot.current.meeting && snapshot.current.vocabulary) {
+        try {
+          const error = editVocabulary(snapshot.current.vocabulary, data.edit);
+          if (error) connection.postMessage({ vocabularyError: error });
+        } catch { connection.postMessage({ vocabularyError: 'Could not save the term.' }); }
+        return;
+      }
       if (data?.action === 'sync' || (data?.meeting && data.meeting === snapshot.current.meeting)) actionRef.current(data.action);
     };
     return () => {
@@ -315,10 +345,12 @@ export function CallHelper({
       queued: recording ? queue.length : 0,
       paused: recording && paused,
       notes: recording ? notes.slice(-30) : [],
+      lines: recording ? lines.slice(-30) : [],
+      vocabulary: recording ? vocabulary : undefined,
       catchUp: recording ? conversation.catchUp : undefined,
     };
     channel.current?.postMessage({ snapshot: snapshot.current });
-  }, [recording, currentMeetingId, active, checking, pinned, queue.length, paused, notes, conversation]);
+  }, [recording, currentMeetingId, active, checking, pinned, queue.length, paused, notes, conversation, vocabulary, lines]);
 
   const loadFiles = async (event: ChangeEvent<HTMLInputElement>, projectFolder = false) => {
     const all = Array.from(event.currentTarget.files ?? []);
@@ -338,7 +370,11 @@ export function CallHelper({
     }
     try {
       const selected = await Promise.all(chosen.map(async file => ({ name: projectFolder ? file.webkitRelativePath || file.name : file.name, text: await file.text() })));
+      const id = projectFolder
+        ? await invoke<string>('vocabulary_folder_id', { paths: selected.map(file => file.name) })
+        : undefined;
       if (runtime.current.currentMeetingId === meeting) {
+        setFolderId(id);
         epoch.current++;
         cancelCodex();
         pending.current = [];
@@ -398,6 +434,10 @@ export function CallHelper({
       </div>
     </details>
   );
+  if (vocabularyOpen) return <div className="p-4">
+    {materialsAnchor && createPortal(materials, materialsAnchor)}
+    <VocabularyEditor key={currentMeetingId} value={vocabulary} close={closeVocabulary} />
+  </div>;
   return (
     <section id="live-call-helper" aria-label="Call helper" className="w-full min-w-0 space-y-3 p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -419,8 +459,8 @@ export function CallHelper({
            {view === 'recap' && <Button variant="outline" size="sm" onClick={() => setView('reply')}>Back to conversation</Button>}
           </div>
           {view === 'recap'
-            ? <ConversationCatchUp key={currentMeetingId} current={conversation.catchUp} />
-            : <LiveCallNotes notes={notes} />}
+            ? <ConversationCatchUp key={currentMeetingId} current={conversation.catchUp} onSeek={onSeek} />
+            : <LiveCallNotes notes={notes} onSeek={onSeek} />}
         </div>, notesAnchor,
       )}
     </section>

@@ -1142,8 +1142,10 @@ impl AudioPipeline {
         let mixed_with_gain = mixed_clean;
 
         // STEP 3: Send mixed audio for transcription (VAD + Whisper)
+        let replay = &self.state.replay;
         let live_speakers = &mut self.live_speakers;
         match self.vad_processor.process_audio_with_tap(&mixed_with_gain, |samples| {
+            replay.audio.lock().unwrap().push(&samples);
             if let Some(sender) = live_speakers {
                 // Stop the optional stream on overrun. Skipping samples would shift
                 // its clock away from the continuous VAD timestamps.

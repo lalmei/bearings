@@ -219,3 +219,15 @@ html.dark .bearings-mark { filter: invert(1); }
 :root.dark[data-speaker-palette="blue-orange"] .bearings-speaker[data-speaker-tone="1"] { color: #ffc49c; }
 .bearings-speaker-rename { min-height: 28px; font-weight: 650; overflow-wrap: anywhere; }
 .bearings-speaker-rename:is(:hover,:focus-visible) { text-decoration: underline; }
+
+[id^="segment-"][aria-current="time"] {
+  background: var(--bearings-subtle-accent);
+  box-shadow: inset 3px 0 var(--bearings-indigo);
+  border-radius: 0 8px 8px 0;
+  padding-inline: 10px;
+}
+.bearings-workspace-inputs > div { flex-basis: 320px; }
+.bearings-transcript-grid[data-vocabulary="true"] .bearings-call-helper-column { grid-column: 2; }
+@container bearings-meeting (max-width: 610px) {
+  .bearings-transcript-grid[data-vocabulary="true"] .bearings-call-helper-column { order: -1; }
+}

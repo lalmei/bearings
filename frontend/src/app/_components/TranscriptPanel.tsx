@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { PLAN_SESSION_HREF } from '@/lib/planned-sessions';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
-import { CalendarPlus, FileText, GlobeIcon, Mic, Minimize2, Star } from 'lucide-react';
+import { CalendarPlus, FileText, GlobeIcon, Mic, Minimize2, Rewind, BookOpen } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
 import { RecordingPauseButton } from '@/components/RecordingControls';
@@ -20,9 +20,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { callTurnKey, mergeCallTurns, type CallHighlight } from '@/lib/call-helper';
 import { CallHelper } from './CallHelper';
 import { AudioSourceDialog } from './AudioSourceDialog';
+import { useTranscriptPlayback, TranscriptPlayback } from '@/components/TranscriptPlayback';
+import { InterruptionMarker } from '@/components/LiveCallNotes';
 import { QuickShow } from './QuickShow';
 import { WorkspaceEmptyState } from '@/components/WorkspaceEmptyState';
-import type { CallNote } from '@/lib/live-call';
+import { trackInterruptions, type CallNote } from '@/lib/live-call';
 import { speakerName, useSpeakerIdentity } from '@/components/SpeakerIdentity';
 
 /**
@@ -55,19 +57,31 @@ export function TranscriptPanel({
   // Contexts
   const { transcripts, transcriptContainerRef, copyTranscript, liveSpeakerLabels, meetingTitle } = useTranscripts();
   const { transcriptModelConfig } = useConfig();
-  const { isRecording, isPaused, recordingId } = useRecordingState();
+  const { isRecording, isPaused, recordingId, audioInputs, activeDuration } = useRecordingState();
   const { checkPermissions, isChecking, hasSystemAudio, hasMicrophone } = usePermissionCheck();
   const isLinux = useIsLinux();
   const [highlight, setHighlight] = useState<CallHighlight | null>(null);
   const [callView, setCallView] = useState<'reply' | 'notes' | 'recap'>('reply');
+  const [vocabulary, setVocabulary] = useState(false);
+  const player = useTranscriptPlayback({recordingId: isRecording && !isStopping ? recordingId : undefined});
+  useEffect(() => setVocabulary(false), [recordingId]);
   const [inlineReplyAnchor, setInlineReplyAnchor] = useState<HTMLDivElement | null>(null);
   const [narrow, setNarrow] = useState(false);
   const [materialsAnchor, setMaterialsAnchor] = useState<HTMLDivElement | null>(null);
   const [notesAnchor, setNotesAnchor] = useState<HTMLElement | null>(null);
   const [readingPosition, setReadingPosition] = useState<{ recording: string | undefined; paused: boolean }>();
-  const [starred, setStarred] = useState<{ recording: string | undefined; notes: CallNote[] }>();
+  const [annotations, setAnnotations] = useState<{ recording: string | undefined; notes: CallNote[] }>();
   const scrollPaused = readingPosition?.recording === recordingId && readingPosition?.paused === true;
-  const starredNotes = starred?.recording === recordingId ? starred?.notes : undefined;
+  const manualNotes = annotations?.recording === recordingId ? annotations?.notes : undefined;
+  useEffect(() => {
+    if (!recordingId || !isRecording || isStopping || isPaused || !audioInputs || activeDuration == null) return;
+    setAnnotations(previous => {
+      const notes = previous?.recording === recordingId ? previous.notes : [];
+      const next = trackInterruptions(notes, audioInputs, activeDuration);
+      return notes === next ? previous : { recording: recordingId, notes: next };
+    });
+  }, [recordingId, isRecording, isStopping, isPaused, audioInputs, activeDuration]);
+
   const { data: people, open: openSpeakerRename, editor } = useSpeakerIdentity(
     recordingId ? 'meeting-' + recordingId : undefined, true,
   );
@@ -78,7 +92,11 @@ export function TranscriptPanel({
     observer.observe(workspace);
     return () => observer.disconnect();
   }, [workspace]);
-  const openReply = useCallback(() => setCallView('reply'), []);
+  const openReply = useCallback(() => { setCallView('reply'); setVocabulary(false); }, []);
+  const seek = useCallback((at: number) => {
+    openReply();
+    player.seek(at);
+  }, [openReply, player.seek]);
 
   const visibleTurns = useMemo(() => isRecording && recordingId
     ? mergeCallTurns(transcripts.filter(turn => turn.recording_id === recordingId))
@@ -92,24 +110,23 @@ export function TranscriptPanel({
       text: turn.text, confidence: turn.confidence,
       speakerLabel: label && speakerName(people, label),
       speakerIdentity: label || undefined,
-      starred: starredNotes?.some(note => note.key === callTurnKey(turn)),
+      partial: turn.is_partial, untimed: turn.audio_start_time == null,
+      starred: manualNotes?.some(note => note.key === callTurnKey(turn)),
     };
-  }), [visibleTurns, liveSpeakerLabels, recordingId, starredNotes, people]);
+  }), [visibleTurns, liveSpeakerLabels, recordingId, manualNotes, people]);
 
   const lastIndex = visibleTurns.findLastIndex(turn => !turn.is_partial && turn.text.trim());
-  const lastTurn = visibleTurns[lastIndex];
-  const lastKey = lastTurn && callTurnKey(lastTurn);
-  const lastStarred = starredNotes?.some(note => note.key === lastKey) ?? false;
-
-  function toggleStar() {
-    if (!lastTurn || !lastKey) return;
-    setStarred(previous => {
+  const toggleStar = useCallback((id: string) => {
+    const turn = visibleTurns.find(item => item.id === id);
+    if (!turn || turn.is_partial) return;
+    const key = callTurnKey(turn);
+    setAnnotations(previous => {
       const notes = previous?.recording === recordingId ? previous?.notes ?? [] : [];
-      return { recording: recordingId, notes: notes.some(note => note.key === lastKey)
-        ? notes.filter(note => note.key !== lastKey)
-        : [...notes, { key: lastKey, kind: 'Starred line', text: lastTurn.text, at: lastTurn.audio_start_time }] };
+      return { recording: recordingId, notes: notes.some(note => note.key === key)
+        ? notes.filter(note => note.key !== key)
+        : [...notes, { key, kind: 'Starred line', text: turn.text, at: turn.audio_start_time }] };
     });
-  }
+  }, [visibleTurns, recordingId]);
 
   function toggleScroll() {
     setReadingPosition({ recording: recordingId, paused: !scrollPaused });
@@ -167,9 +184,11 @@ export function TranscriptPanel({
           <PermissionWarning hasMicrophone={hasMicrophone} hasSystemAudio={hasSystemAudio} onRecheck={checkPermissions} isRechecking={isChecking} />
         )}
         <nav className="bearings-workspace-tabs" aria-label="Session views">
-          <button type="button" aria-pressed={callView === 'reply'} onClick={openReply}>Transcript</button>
-          <button type="button" aria-pressed={callView === 'notes'} onClick={() => setCallView('notes')}>Notes</button>
-          <button type="button" aria-pressed={callView === 'recap'} onClick={() => setCallView('recap')}>Catch me up</button>
+          <button type="button" aria-pressed={callView === 'reply' && !vocabulary} onClick={openReply}>Transcript</button>
+          <button type="button" aria-pressed={callView === 'notes'} onClick={() => { setVocabulary(false); setCallView('notes'); }}>Notes</button>
+          <button type="button" aria-pressed={callView === 'recap'} onClick={() => { setVocabulary(false); setCallView('recap'); }}>Catch me up</button>
+          <button type="button" aria-pressed={vocabulary} onClick={() => { setCallView('reply'); setVocabulary(v => !v); }}>
+            <BookOpen size={15} className="mr-1 inline" />Vocabulary</button>
           <div className="bearings-tab-tools">
             <ButtonGroup>
               {segments.length > 0 && <Button variant="ghost" size="sm" onClick={copyTranscript}><Copy />Copy</Button>}
@@ -179,7 +198,7 @@ export function TranscriptPanel({
             </ButtonGroup>
           </div>
         </nav>
-        <div className="bearings-transcript-grid" hidden={callView !== 'reply'}>
+        <div className="bearings-transcript-grid" data-vocabulary={vocabulary} hidden={callView !== 'reply'}>
           <div className="bearings-transcript-column">
             <VirtualizedTranscriptView
               segments={segments}
@@ -191,7 +210,10 @@ export function TranscriptPanel({
               onOpenHighlight={openReply}
               onRenameSpeaker={isRecording ? openSpeakerRename : undefined}
               inlineReplyRef={narrow ? setInlineReplyAnchor : undefined}
-              disableAutoScroll={scrollPaused}
+              playbackTime={player.clip.end ? player.clip.position : undefined}
+              onSeek={isRecording && !isStopping ? seek : undefined}
+              onStar={isRecording ? toggleStar : undefined}
+              disableAutoScroll={scrollPaused || !!player.clip.end}
               showConfidence={true}
               workspaceScrollRef={transcriptContainerRef}
               emptyState={<WorkspaceEmptyState icon={FileText} title="No transcript yet"
@@ -200,9 +222,10 @@ export function TranscriptPanel({
                   : 'Start listening to see the words as they’re spoken.'}
                 actions={isPaused ? <RecordingPauseButton /> : undefined} />}
             />
+            <InterruptionMarker notes={manualNotes} onSeek={seek} />
             <div className="bearings-live-tools">
-              {isRecording && <Button type="button" variant="outline" disabled={!lastTurn} aria-pressed={lastStarred} onClick={toggleStar}>
-                <Star aria-hidden="true" />{lastStarred ? 'Unstar last line' : 'Star last line'}
+              {isRecording && <Button type="button" variant="outline" disabled={isStopping || player.pending} onClick={() => void player.replay()}>
+                <Rewind aria-hidden="true" />Replay 15s
               </Button>}
               <QuickShow />
               {isRecording && <Button type="button" variant="outline" aria-pressed={scrollPaused} onClick={toggleScroll}>
@@ -211,16 +234,24 @@ export function TranscriptPanel({
             </div>
           </div>
           <aside className="bearings-call-helper-column">
-            <CallHelper people={people} activeSpeaker={segments[lastIndex]?.speakerIdentity}
+            <CallHelper vocabularyOpen={vocabulary} closeVocabulary={openReply} onSeek={seek} people={people} activeSpeaker={segments[lastIndex]?.speakerIdentity}
               onHighlight={setHighlight} view={callView} setView={setCallView}
               inlineReplyAnchor={narrow ? inlineReplyAnchor : null}
               materialsAnchor={materialsAnchor}
               notesAnchor={notesAnchor}
-              starredNotes={starredNotes}
+              manualNotes={manualNotes} lines={segments} onStar={toggleStar}
             />
           </aside>
         </div>
         <section className="bearings-workspace-pane" ref={setNotesAnchor} hidden={callView === 'reply'} />
+        <TranscriptPlayback player={player} onReturn={() => {
+          openReply();
+          setReadingPosition(undefined);
+          requestAnimationFrame(() => {
+            const container = transcriptContainerRef.current;
+            if (container) container.scrollTop = container.scrollHeight;
+          });
+        }} />
         {editor}
       </div>
     </>

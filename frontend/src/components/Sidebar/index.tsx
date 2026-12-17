@@ -16,6 +16,7 @@ import {
   LIBRARY_HREF, NEW_SESSION_HREF, PAST_SESSIONS_HREF, PLANNED_SESSIONS_HREF,
   plannedSessionHref, usePlannedSessions,
 } from '@/lib/planned-sessions';
+import { PersonalVocabulary } from '../Vocabulary';
 import Logo from '../Logo';
 import packageInfo from '../../../package.json';
 import './sidebar.css';
@@ -248,6 +249,7 @@ function SidebarNavigation() {
               )}
             </nav>
             <footer className="bearings-side-footer">
+              <PersonalVocabulary collapsed={isCollapsed} />
               <Link href="/settings" className="bearings-side-link bearings-side-profile" aria-label={profileLabel} title={profileLabel}
                 aria-current={pathname === '/settings' ? 'page' : undefined} onClick={closeNarrowSidebar}>
                 <span className="bearings-side-avatar" aria-hidden="true">

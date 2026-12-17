@@ -750,6 +750,9 @@ impl AudioStreamManager {
                 }
                 Err(e) => {
                     warn!("⚠️ Failed to create system audio stream: {}", e);
+                    // Remember the requested input so the user can retry it.
+                    #[cfg(not(target_os = "linux"))]
+                    self.state.set_system_device(sys_device);
                     // Don't fail if only system audio fails
                     #[cfg(target_os = "linux")]
                     {
@@ -847,9 +850,7 @@ impl AudioStreamManager {
         self.microphone_stream = Some(stream);
     }
 
-    #[cfg(target_os = "linux")]
     pub fn take_system_stream(&mut self) -> Option<AudioStream> { self.system_stream.take() }
-    #[cfg(target_os = "linux")]
     pub fn set_system_stream(&mut self, stream: AudioStream) { self.system_stream = Some(stream); }
 
     #[cfg(target_os = "linux")]

@@ -8,6 +8,7 @@ export async function finishRecordingTranscript(
   meetingId: string,
   folderPath: string | null,
   hasTranscript: boolean,
+  vocabulary: string[] = [],
 ) {
   if (!folderPath) {
     toast.warning('No saved audio was available for the Whisper pass. The live transcript was kept.');
@@ -20,7 +21,7 @@ export async function finishRecordingTranscript(
     if (model) {
       toast.info('Preparing the final transcript with Whisper.');
       await invoke('whisper_init');
-      await invoke('call_helper_finalize', { meetingId, model });
+      await invoke('call_helper_finalize', { meetingId, model, ...(vocabulary.length ? { vocabulary } : {}) });
       hasTranscript = true;
       toast.success('Whisper final transcript is ready.');
     } else {

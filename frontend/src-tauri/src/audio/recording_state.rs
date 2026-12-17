@@ -100,6 +100,9 @@ pub struct RecordingStats {
 #[derive(Default)]
 struct InputActivity {
     last_chunk: Option<Instant>,
+    monitoring_since: Option<Instant>,
+    recovering: bool,
+    attempted: bool,
     last_signal: Option<(Instant, f32)>,
 }
 
@@ -107,6 +110,10 @@ struct InputActivity {
 pub(crate) struct InputLevel {
     status: &'static str,
     level: f32,
+    device: Option<String>,
+    interrupted: bool,
+    interrupted_for: Option<f64>,
+    recovering: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -118,8 +125,10 @@ pub(crate) struct RecordingInputLevels {
 impl InputActivity {
     fn observe(&mut self, now: Instant, samples: &[f32]) {
         self.last_chunk = Some(now);
+        self.attempted = false;
         let rms = (samples.iter().map(|sample| sample * sample).sum::<f32>()
-            / samples.len() as f32).sqrt();
+            / samples.len() as f32)
+            .sqrt();
         if rms >= 0.003 {
             // A log scale keeps ordinary speech visible without clipping the meter.
             let level = ((20.0 * rms.log10() + 52.0) / 52.0).clamp(0.05, 1.0);
@@ -130,16 +139,46 @@ impl InputActivity {
     fn snapshot(&self, now: Instant, inactive: Option<&'static str>) -> InputLevel {
         let (status, level) = if let Some(status) = inactive {
             (status, 0.0)
-        } else if self.last_chunk.map_or(true, |time| now.duration_since(time) > Duration::from_secs(2)) {
+        } else if self.last_chunk.map_or(true, |time| {
+            now.duration_since(time) > Duration::from_secs(2)
+        }) {
             ("unavailable", 0.0)
-        } else if let Some((_, level)) = self.last_signal
+        } else if let Some((_, level)) = self
+            .last_signal
             .filter(|(time, _)| now.duration_since(*time) <= Duration::from_millis(750))
         {
             ("receiving", level)
         } else {
             ("quiet", 0.0)
         };
-        InputLevel { status, level }
+        InputLevel {
+            status,
+            level,
+            device: None,
+            recovering: self.recovering,
+            interrupted: inactive.is_none() && self.stalled(now),
+            interrupted_for: self
+                .last_chunk
+                .max(self.monitoring_since)
+                .filter(|_| inactive.is_none() && self.stalled(now))
+                .map(|last| now.saturating_duration_since(last).as_secs_f64()),
+        }
+    }
+
+    // Quiet buffers are still proof that capture is alive.
+    fn stalled(&self, now: Instant) -> bool {
+        self.last_chunk
+            .max(self.monitoring_since)
+            .is_some_and(|last| now.saturating_duration_since(last) >= Duration::from_secs(6))
+    }
+
+    fn begin_retry(&mut self, now: Instant, manual: bool) -> bool {
+        if !self.stalled(now) || self.recovering || (self.attempted && !manual) {
+            return false;
+        }
+        self.attempted = true;
+        self.recovering = true;
+        true
     }
 }
 
@@ -156,6 +195,7 @@ pub struct RecordingState {
     system_device: Mutex<Option<Arc<AudioDevice>>>,
 
     input_activity: Mutex<[InputActivity; 2]>,
+    pub(super) replay: super::playback::Replay,
 
     // Audio pipeline
     audio_sender: Mutex<Option<mpsc::UnboundedSender<AudioChunk>>>,
@@ -189,6 +229,7 @@ impl RecordingState {
             microphone_device: Mutex::new(None),
             system_device: Mutex::new(None),
             input_activity: Mutex::default(),
+            replay: Default::default(),
             audio_sender: Mutex::new(None),
             buffer_pool: AudioBufferPool::new(16, 48000), // Pool of 16 buffers with 48kHz samples capacity
             error_count: AtomicU32::new(0),
@@ -257,6 +298,7 @@ impl RecordingState {
             log::info!("Recording resumed after pause of {:.2}s", pause_duration.as_secs_f64());
         }
 
+        self.monitor_inputs();
         self.is_paused.store(false, Ordering::SeqCst);
         Ok(())
     }
@@ -272,6 +314,42 @@ impl RecordingState {
         self.input_activity.lock().unwrap()[index].observe(Instant::now(), &chunk.data);
     }
 
+    pub(super) fn monitor_inputs(&self) {
+        for input in self.input_activity.lock().unwrap().iter_mut() {
+            input.monitoring_since = Some(Instant::now());
+            input.attempted = false;
+        }
+    }
+
+    pub(super) fn input_stalled(&self, microphone: bool) -> bool {
+        self.input_activity.lock().unwrap()[usize::from(!microphone)].stalled(Instant::now())
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    pub(super) fn needs_input_retry(&self, microphone: bool) -> bool {
+        let enabled = if microphone {
+            self.get_microphone_device().is_some()
+        } else {
+            self.get_system_device().is_some()
+        };
+        if !enabled || !self.is_active() {
+            return false;
+        }
+        let inputs = self.input_activity.lock().unwrap();
+        let input = &inputs[usize::from(!microphone)];
+        !input.attempted && !input.recovering && input.stalled(Instant::now())
+    }
+
+    pub(super) fn begin_input_retry(&self, microphone: bool, manual: bool) -> bool {
+        self.is_active()
+            && self.input_activity.lock().unwrap()[usize::from(!microphone)]
+                .begin_retry(Instant::now(), manual)
+    }
+
+    pub(super) fn end_input_retry(&self, microphone: bool) {
+        self.input_activity.lock().unwrap()[usize::from(!microphone)].recovering = false;
+    }
+
     pub(crate) fn input_levels(&self) -> RecordingInputLevels {
         let inactive = if !self.is_recording() {
             Some("off")
@@ -280,11 +358,19 @@ impl RecordingState {
         } else {
             None
         };
+        let devices = [self.get_microphone_device(), self.get_system_device()];
         let inputs = self.input_activity.lock().unwrap();
         let now = Instant::now();
+        let level = |index: usize| {
+            let device = devices[index].as_ref();
+            let mut value =
+                inputs[index].snapshot(now, inactive.or_else(|| device.is_none().then_some("off")));
+            value.device = device.map(|d| super::devices::device_label(&d.name));
+            value
+        };
         RecordingInputLevels {
-            microphone: inputs[0].snapshot(now, inactive),
-            system: inputs[1].snapshot(now, inactive),
+            microphone: level(0),
+            system: level(1),
         }
     }
 
@@ -494,6 +580,7 @@ impl Default for RecordingState {
             microphone_device: Mutex::new(None),
             system_device: Mutex::new(None),
             input_activity: Mutex::default(),
+            replay: Default::default(),
             audio_sender: Mutex::new(None),
             buffer_pool: AudioBufferPool::new(16, 48000), // Pool of 16 buffers with 48kHz samples capacity
             error_count: AtomicU32::new(0),
@@ -612,6 +699,26 @@ mod linux_capture_error_tests {
 #[cfg(test)]
 mod input_activity_tests {
     use super::*;
+
+    #[test]
+    fn stall_recovery_requires_missing_buffers_and_rearms_after_flow() {
+        let start = Instant::now();
+        let mut input = InputActivity { monitoring_since: Some(start), ..Default::default() };
+        let later = start + Duration::from_secs(10);
+        input.observe(later, &[0.; 128]);
+        assert!(!input.begin_retry(later, true));
+        let stalled = later + Duration::from_secs(7);
+        assert_eq!(input.snapshot(stalled, None).interrupted_for, Some(7.0));
+        assert!(!input.snapshot(stalled, Some("paused")).interrupted);
+        assert!(input.begin_retry(stalled, false));
+        assert!(!input.begin_retry(stalled, true));
+        input.recovering = false;
+        assert!(!input.begin_retry(stalled, false));
+        assert!(input.begin_retry(stalled, true));
+        input.recovering = false;
+        input.observe(stalled, &[0.; 128]);
+        assert!(input.begin_retry(stalled + Duration::from_secs(8), false));
+    }
 
     #[test]
     fn recording_inputs_report_signal_silence_and_stale_streams_independently() {

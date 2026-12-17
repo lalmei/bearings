@@ -1,3 +1,6 @@
+import type { RecordingInputLevels } from '@/services/recordingService';
+import type { TranscriptSegmentData } from '@/types';
+import type { Vocabulary } from './vocabulary';
 import { invoke } from '@tauri-apps/api/core';
 import type { CallHighlight, CallResult, LiveCallTurn } from './call-helper';
 
@@ -16,7 +19,8 @@ export type CallReply = {
 };
 export type CallNote = {
   key: string;
-  kind: 'Decision' | 'Commitment' | 'Open question' | 'Answered question' | 'Saved suggestion' | 'Starred line';
+  kind: 'Decision' | 'Commitment' | 'Open question' | 'Answered question' | 'Saved suggestion' | 'Starred line' | 'Audio interruption';
+  interruptedInput?: keyof RecordingInputLevels;
   text: string;
   at?: number;
   answer?: { text: string; at?: number };
@@ -30,11 +34,35 @@ export type CompactCallSnapshot = {
   paused: boolean;
   notes: CallNote[];
   catchUp?: CatchUp;
+  vocabulary?: Vocabulary;
+  lines?: TranscriptSegmentData[];
 };
 export type CompactCallAction = 'sync' | 'next' | 'pin' | 'pinned' | 'pause' | 'save';
 
 export function formatCallTime(at: number) {
   return [Math.floor(at / 60), Math.floor(at % 60)].map(value => String(value).padStart(2, '0')).join(':');
+}
+
+// Repeated polls for the same outage should produce a single saved note.
+export function trackInterruptions(notes: CallNote[], inputs: RecordingInputLevels, elapsed: number) {
+  let result = notes;
+  for (const source of ['microphone', 'system'] as const) {
+    const input = inputs[source];
+    const pending = result.find(note => note.interruptedInput === source);
+    if (input.interrupted && !pending) {
+      const at = Math.max(0, elapsed - (input.interrupted_for ?? 0));
+      const name = source === 'microphone' ? 'Microphone' : 'System audio';
+      result = [...result, {
+        key: `interruption:${source}:${at}`, kind: 'Audio interruption',
+        text: name + ' interrupted.', at, interruptedInput: source,
+      }];
+    } else if (pending && !input.interrupted && (input.status === 'quiet' || input.status === 'receiving')) {
+      result = result.map(note => note !== pending ? note : {
+        ...note, interruptedInput: undefined, text: note.text + ' Restored at ' + formatCallTime(elapsed) + '.',
+      });
+    }
+  }
+  return result;
 }
 
 export function withConversationAnswer(reply: CallReply | null, notes: CallNote[]): CallReply | null {
@@ -59,7 +87,7 @@ export function saveLiveCallNotes(recordingId: string, notes: CallNote[]) {
 export async function retainLiveCallNotes(recordingId: string | null, meetingId: string, transcripts: LiveCallTurn[]) {
   const key = recordingId ? noteStorageKey(recordingId) : null;
   const draft: CallNote[] = key ? JSON.parse(sessionStorage.getItem(key) ?? '[]') : [];
-  const notes = [...readConversation(transcripts).notes, ...draft.filter(note => note.kind === 'Saved suggestion' || note.kind === 'Starred line')];
+  const notes = [...readConversation(transcripts).notes, ...draft.filter(note => note.kind === 'Saved suggestion' || note.kind === 'Starred line' || note.kind === 'Audio interruption')];
   if (notes.length) {
     await invoke('call_helper_save_notes', { meetingId, notes });
   }

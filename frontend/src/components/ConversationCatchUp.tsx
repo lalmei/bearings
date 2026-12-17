@@ -2,10 +2,10 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { formatCallTime } from '@/lib/live-call';
+import { NoteTime } from './LiveCallNotes';
 import type { CatchUp } from '@/lib/conversation';
 
-export function ConversationCatchUp({ current }: { current: CatchUp }) {
+export function ConversationCatchUp({ current, onSeek }: { current: CatchUp; onSeek?: (at: number) => void }) {
   const [snapshot, setSnapshot] = useState(current);
   // Keep the first available snapshot still while someone reads it.
   if (!snapshot.now && current.now) setSnapshot(current);
@@ -19,14 +19,14 @@ export function ConversationCatchUp({ current }: { current: CatchUp }) {
     {sections.map(({ title, lines }) => lines.some(Boolean) && <section key={title}>
       <h3 className="font-semibold">{title}</h3>
       {lines.map((line, i) => line && <p key={i}>
-        {line.at !== undefined && <time className="mr-2 text-xs tabular-nums">{formatCallTime(line.at)}</time>}
+        {line.at !== undefined && <NoteTime at={line.at} onSeek={onSeek} />}
         {line.text}
       </p>)}
     </section>)}
     {Boolean(snapshot.more?.length) && <details>
       <summary className="cursor-pointer">More from the conversation</summary>
       {snapshot.more?.map((line, i) => <p key={i}>
-        {line.at !== undefined && <time className="mr-2 text-xs tabular-nums">{formatCallTime(line.at)}</time>}{line.text}
+        {line.at !== undefined && <NoteTime at={line.at} onSeek={onSeek} />}{line.text}
       </p>)}
     </details>}
     <Button variant="outline" size="sm" disabled={JSON.stringify(current) === JSON.stringify(snapshot)}

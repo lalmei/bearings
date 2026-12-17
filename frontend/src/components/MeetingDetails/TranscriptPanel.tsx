@@ -10,6 +10,10 @@ import { useSpeakerIdentity } from '@/components/SpeakerIdentity';
 import { useMemo } from 'react';
 
 interface TranscriptPanelProps {
+  playbackTime?: number;
+  onSeek?: (at: number) => void;
+  onStar?: (id: string) => void;
+  stars?: Set<string>;
   transcripts: Transcript[];
   customPrompt: string;
   onPromptChange: (value: string) => void;
@@ -34,6 +38,7 @@ interface TranscriptPanelProps {
 }
 
 export function TranscriptPanel({
+  playbackTime, onSeek, onStar, stars,
   transcripts,
   customPrompt,
   onPromptChange,
@@ -56,11 +61,13 @@ export function TranscriptPanel({
   // Convert transcripts to segments if pagination is not used but we want virtualization
   const convertedSegments = useMemo(() => {
     if (usePagination && segments) {
-      return segments;
+      return segments.map(s => ({...s, starred: stars?.has(s.id)}));
     }
     // Convert transcripts to segments for virtualization
     return transcripts.map(t => ({
       id: t.id,
+      starred: stars?.has(t.id),
+      untimed: t.audio_start_time == null,
       timestamp: t.audio_start_time ?? 0,
       endTime: t.audio_end_time,
       text: t.text,
@@ -68,7 +75,7 @@ export function TranscriptPanel({
       speakerIdentity: t.speaker_key,
       confidence: t.confidence,
     }));
-  }, [transcripts, usePagination, segments]);
+  }, [transcripts, usePagination, segments, stars]);
 
   return (
     <div className="flex h-full min-w-0 w-full bg-background flex-col relative @container">
@@ -90,6 +97,7 @@ export function TranscriptPanel({
       <div className="flex-1 overflow-hidden pb-4">
         <VirtualizedTranscriptView
           segments={convertedSegments}
+          playbackTime={playbackTime} onSeek={onSeek} onStar={onStar}
           onRenameSpeaker={meetingId ? speakers.open : undefined}
           isRecording={isRecording}
           isPaused={false}

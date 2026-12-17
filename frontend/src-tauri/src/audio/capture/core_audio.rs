@@ -85,10 +85,14 @@ impl CoreAudioCapture {
         // When using a tap, the tap provides all the audio we need
         // Including both the tap AND the device creates duplicate audio (echo issue)
 
-        // Create process tap with mono global tap, excluding no processes
+        // Live replay uses an in-process AVAudioPlayer. Keep it out of system capture.
         // Note: Mono tap is more reliable for system audio capture on macOS
         info!("🎙️ CoreAudio: Creating process tap (global mono tap)...");
-        let tap_desc = ca::TapDesc::with_mono_global_tap_excluding_processes(&cidre::ns::Array::new());
+        let excluded = ca::Process::with_pid(std::process::id() as i32)
+            .ok().filter(|p| p.0.0 != 0)
+            .map(|p| cidre::ns::Array::from_slice_retained(&[cidre::ns::Number::with_u32(p.0.0)]))
+            .unwrap_or_else(cidre::ns::Array::new);
+        let tap_desc = ca::TapDesc::with_mono_global_tap_excluding_processes(&excluded);
         let tap = tap_desc.create_process_tap()
             .map_err(|e| {
                 error!("❌ CoreAudio: Failed to create process tap: {:?}", e);

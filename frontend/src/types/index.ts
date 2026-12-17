@@ -140,6 +140,9 @@ export interface PaginatedTranscriptsResponse {
 
 // Transcript segment data for virtualized display
 export interface TranscriptSegmentData {
+  untimed?: boolean;
+  partial?: boolean;
+  starred?: boolean;
   id: string;
   speakerLabel?: string;
   speakerIdentity?: string;

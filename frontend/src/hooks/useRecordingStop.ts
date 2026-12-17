@@ -1,3 +1,4 @@
+import { finishVocabulary } from '@/lib/vocabulary';
 import { retainLiveCallNotes } from '@/lib/live-call';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -289,7 +290,8 @@ export function useRecordingStop(
           console.log('   Transcripts:', freshTranscripts.length);
           console.log('   folder_path:', folderPath);
 
-          void finishRecordingTranscript(meetingId, folderPath, freshTranscripts.length > 0);
+          const vocabulary = finishVocabulary(sessionStorage.getItem('indexeddb_current_meeting_id'));
+          void finishRecordingTranscript(meetingId, folderPath, freshTranscripts.length > 0, vocabulary);
 
           // Mark meeting as saved in IndexedDB (for recovery system)
           try {

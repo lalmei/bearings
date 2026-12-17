@@ -33,7 +33,7 @@ export function AudioSourceDialog({ compact = false }: { compact?: boolean }) {
         <DialogDescription>{locked
           ? 'Finish this recording before changing audio devices.'
           : 'Choose the microphone and system audio devices for your next session.'}</DialogDescription>
-        {locked ? <RecordingAudioInputs /> : <DeviceSelection selectedDevices={draft} onDeviceChange={setDraft} />}
+        {locked ? <RecordingAudioInputs details /> : <DeviceSelection selectedDevices={draft} onDeviceChange={setDraft} />}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setOpen(false)}>{locked ? 'Close' : 'Cancel'}</Button>
           {!locked && <Button type="button" onClick={() => {

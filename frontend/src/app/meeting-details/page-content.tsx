@@ -1,11 +1,13 @@
 "use client";
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { MeetingSummary, SummaryProcessResponse } from '@/types';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
+import type { TranscriptSegmentData } from '@/types';
+import { TranscriptPlayback, useTranscriptPlayback } from '@/components/TranscriptPlayback';
 import { LiveCallNotes } from '@/components/LiveCallNotes';
 import { readLiveCallNotes, type CallNote } from '@/lib/live-call';
 import { TranscriptPanel } from '@/components/MeetingDetails/TranscriptPanel';
@@ -45,7 +47,7 @@ export default function PageContent({
   onMeetingUpdated?: () => Promise<void>;
   onRefetchTranscripts?: () => Promise<void>;
   // Pagination props
-  segments?: any[];
+  segments?: TranscriptSegmentData[];
   hasMore?: boolean;
   isLoadingMore?: boolean;
   totalCount?: number;
@@ -141,11 +143,42 @@ export default function PageContent({
 
   const [liveNotes, setLiveNotes] = useState<CallNote[]>([]);
   const meetingId = meeting.id as string;
+  const player = useTranscriptPlayback({meetingId: meeting.folder_path ? meetingId : undefined});
+  const seek = player.clip.end ? player.seek : undefined;
+  const [notesReady, setNotesReady] = useState<string>();
+  const savingNotes = useRef(false);
+  const stars = useMemo(() => {
+    const keys = new Map<string,string>();
+    for (const note of liveNotes) {
+      if (note.kind !== 'Starred line') continue;
+      const turn = segments?.find(t => t.id === note.key || (note.at !== undefined &&
+        !t.untimed && (t.timestamp === note.at || (t.timestamp < note.at && t.endTime != null && note.at < t.endTime))));
+      if (turn) keys.set(turn.id, note.key);
+    }
+    return keys;
+  }, [segments, liveNotes]);
+  const starIds = useMemo(() => new Set(stars.keys()), [stars]);
+  async function toggleStar(id: string) {
+    const turn = segments?.find(s => s.id === id);
+    if (!turn || savingNotes.current || notesReady !== meetingId) return;
+    const existing = stars.get(id);
+    const updated: CallNote[] = existing ? liveNotes.filter(n => n.kind !== 'Starred line' || n.key !== existing)
+      : [...liveNotes, {key: id, kind: 'Starred line', text: turn.text, at: turn.untimed ? undefined : turn.timestamp}];
+    try {
+      savingNotes.current = true;
+      await invoke('call_helper_save_notes', {meetingId, notes: updated});
+      if (currentMeeting.current === meetingId) setLiveNotes(updated);
+    } catch { toast.error('Could not save this star.'); }
+    finally { savingNotes.current = false; }
+  }
+  const currentMeeting = useRef(meetingId);
+  currentMeeting.current = meetingId;
   useEffect(() => {
     let current = true;
     setLiveNotes([]);
+    setNotesReady(undefined);
     readLiveCallNotes(meetingId).then(notes => {
-      if (current) setLiveNotes(notes);
+      if (current) {setLiveNotes(notes); setNotesReady(meetingId);}
     }).catch(() => {});
     return () => { current = false; };
   }, [meetingId]);
@@ -215,10 +248,12 @@ export default function PageContent({
             <div className="flex h-full min-h-0 flex-col">
               {liveNotes.length > 0 && <details className="shrink-0 border-b px-4 py-2 text-sm">
                 <summary className="cursor-pointer font-semibold">Call notes</summary>
-                <div className="mt-2 max-h-48 overflow-auto"><LiveCallNotes notes={liveNotes} /></div>
+                <div className="mt-2 max-h-48 overflow-auto"><LiveCallNotes notes={liveNotes} onSeek={seek} /></div>
               </details>}
               <div className="min-h-0 flex-1">
                 <TranscriptPanel
+                  onSeek={seek} stars={starIds} onStar={notesReady === meetingId ? toggleStar : undefined}
+                  playbackTime={seek && (player.clip.playing || player.clip.position > 0) ? player.clip.position : undefined}
                   transcripts={meetingData.transcripts}
                   customPrompt={customPrompt}
                   onPromptChange={setCustomPrompt}
@@ -273,6 +308,7 @@ export default function PageContent({
           }
         />
       </div>
+      <TranscriptPlayback player={player} />
     </motion.div>
   );
 }
