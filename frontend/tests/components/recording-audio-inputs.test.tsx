@@ -10,6 +10,9 @@ const inputs: RecordingInputLevels = {
   system: { status: 'unavailable', interrupted: true, level: 0 },
 };
 const invoke = mock(async (command: string, _args: unknown) => {
+  if (command === 'meeting_audio_tracks') return ['mixed', 'microphone', 'system'];
+  if (command === 'meeting_audio_path') return 'session/' + (_args as { track: string }).track;
+  if (command === 'meeting_waveform') return [5, 10, 20];
   if (command !== 'live_replay') return;
   const bytes = new ArrayBuffer(144);
   const header = new DataView(bytes);
@@ -17,7 +20,7 @@ const invoke = mock(async (command: string, _args: unknown) => {
   header.setFloat64(8, 30, true);
   return bytes;
 });
-mock.module('@tauri-apps/api/core', () => ({ ...core, invoke }));
+mock.module('@tauri-apps/api/core', () => ({ ...core, invoke, convertFileSrc: (path: string) => path }));
 mock.module('@tauri-apps/api/event', () => ({ ...events, listen: async () => () => {} }));
 mock.module('../../src/contexts/RecordingStateContext', () => ({
   ...recording, useRecordingState: () => ({ isRecording: true, recordingId: 'session', audioInputs: inputs }),
@@ -71,5 +74,59 @@ test('instant replay keeps its time range through a seek and releases playback o
     expect(player.clip.playing).toBe(false);
   } finally {
     act(() => view.unmount());
+  }
+});
+
+test('source switching preserves speed, position and play state, and cue pauses without autoplay', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'Audio');
+  class FakeAudio {
+    paused = true;
+    currentTime = 0;
+    duration = 30;
+    playbackRate = 1;
+    onloadedmetadata?: () => void;
+    onplay?: () => void;
+    onpause?: () => void;
+    private url = '';
+    set src(url: string) {
+      this.url = url;
+      queueMicrotask(() => this.onloadedmetadata?.());
+    }
+    get src() { return this.url; }
+    async play() { this.paused = false; this.onplay?.(); }
+    pause() { this.paused = true; this.onpause?.(); }
+    removeAttribute() {}
+    load() {}
+  }
+  Object.defineProperty(globalThis, 'Audio', { configurable: true, value: FakeAudio });
+  let player!: ReturnType<typeof useTranscriptPlayback>;
+  function Reader({ meetingId }: { meetingId: string }) {
+    player = useTranscriptPlayback({ meetingId });
+    return null;
+  }
+  let view!: ReactTestRenderer;
+  try {
+    await act(async () => { view = create(<Reader meetingId="saved" />); });
+    expect(player.track).toBe('mixed');
+    expect(player.tracks).toEqual(['mixed', 'microphone', 'system']);
+    act(() => { player.changeSpeed(1.25); player.seek(8); });
+    await act(async () => { player.selectTrack('microphone'); });
+    expect(player.speed).toBe(1.25);
+    expect(player.clip).toMatchObject({ position: 8, playing: true });
+    expect(invoke).toHaveBeenCalledWith('meeting_waveform', { meetingId: 'saved', track: 'microphone', duration: 30 });
+    act(() => { expect(player.cue(13)).toBe(true); });
+    await act(async () => { player.selectTrack('system'); });
+    expect(player.track).toBe('system');
+    expect(player.clip).toMatchObject({ position: 13, playing: false });
+    expect(invoke).toHaveBeenCalledWith('meeting_audio_path', { meetingId: 'saved', track: 'system' });
+    await act(async () => { view.update(<Reader meetingId="other" />); });
+    expect(player.track).toBe('mixed');
+    expect(player.clip).toMatchObject({ position: 0, playing: false });
+    act(() => player.close());
+    expect(player.cue(5)).toBe(false);
+  } finally {
+    act(() => view?.unmount());
+    if (original) Object.defineProperty(globalThis, 'Audio', original);
+    else Reflect.deleteProperty(globalThis, 'Audio');
   }
 });

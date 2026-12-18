@@ -314,6 +314,19 @@ impl AudioMixerRingBuffer {
         self.system_buffer.len() >= self.window_size_samples
     }
 
+    // Final partial windows belong on every output, with no extra silence
+    // after the longer role. Subsequent flush signals find the buffers empty.
+    #[cfg(not(target_os = "linux"))]
+    fn extract_tail(&mut self) -> Option<(Vec<f32>, Vec<f32>)> {
+        let len = self.mic_buffer.len().max(self.system_buffer.len());
+        if len == 0 { return None; }
+        let mut mic: Vec<_> = self.mic_buffer.drain(..).collect();
+        let mut system: Vec<_> = self.system_buffer.drain(..).collect();
+        mic.resize(len, 0.);
+        system.resize(len, 0.);
+        Some((mic, system))
+    }
+
     #[cfg(not(target_os = "linux"))]
     fn extract_window(&mut self) -> Option<(Vec<f32>, Vec<f32>)> {
         if !self.can_mix() {
@@ -1112,7 +1125,9 @@ impl AudioPipeline {
             }
         }
 
-        self.flush_remaining_audio()?;
+        let flushed = self.flush_remaining_audio();
+        self.state.tracks.finish().await;
+        flushed?;
         self.emit_log_summary(true);
         info!("VAD-driven audio pipeline ended");
         Ok(())
@@ -1123,11 +1138,14 @@ impl AudioPipeline {
             #[cfg(target_os = "linux")]
             let window = self.ring_buffer.extract_aligned(flush);
             #[cfg(not(target_os = "linux"))]
-            let window = { let _ = flush; self.ring_buffer.extract_window() };
+            let window = self.ring_buffer.extract_window().or_else(|| {
+                if flush { self.ring_buffer.extract_tail() } else { None }
+            });
             let Some((mic, system)) = window else { break; };
             #[cfg(target_os = "linux")]
             let timestamp = { let _ = timestamp; (self.ring_buffer.position.unwrap() - mic.len() as u64) as f64 / self.sample_rate as f64 };
             self.emit_mixed_window(&mic, &system, timestamp);
+            self.state.tracks.push(mic, system);
         }
     }
 
@@ -1193,7 +1211,6 @@ impl AudioPipeline {
     }
 
     fn flush_remaining_audio(&mut self) -> Result<()> {
-        #[cfg(target_os = "linux")]
         self.mix_ready(true, 0.0);
         match self.vad_processor.flush() {
             Ok(final_segments) => {
@@ -1428,4 +1445,15 @@ mod policy_tests {
         // See #679 and #756.
         assert_eq!(VAD_REDEMPTION_TIME_MS, 500);
     }
+}
+
+#[test]
+#[cfg(not(target_os = "linux"))]
+fn final_source_window_is_aligned_and_drained_once() {
+    let mut ring = AudioMixerRingBuffer::new(48_000);
+    ring.add_samples(DeviceType::Microphone, vec![0.5]);
+    ring.add_samples(DeviceType::System, vec![0.1, 0.2, 0.3]);
+    assert!(ring.extract_window().is_none());
+    assert_eq!(ring.extract_tail(), Some((vec![0.5, 0., 0.], vec![0.1, 0.2, 0.3])));
+    assert_eq!(ring.extract_tail(), None);
 }

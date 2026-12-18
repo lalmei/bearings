@@ -281,7 +281,19 @@ impl RecordingManager {
             return Err(RecordingStartError::TranscriptionRuntime(error));
         }
 
-        self.recording_saver.start_accumulation(auto_save, recording_receiver, app);
+        self.recording_saver.start_accumulation(auto_save, recording_receiver, app.clone());
+        let settings = super::tracks::audio_track_settings(app.clone()).unwrap_or_default();
+        if settings.separate {
+            if !auto_save {
+                super::tracks::notice(&app, "Separate tracks are off for this session because saving audio is disabled.");
+            } else if microphone_device.is_none() || system_device.is_none() {
+                super::tracks::notice(&app, "Separate tracks need both a microphone and system audio. Recording the available source.");
+            } else if let Some(folder) = self.recording_saver.get_meeting_folder() {
+                self.state.tracks.begin(app.clone(), folder.to_owned());
+            }
+        }
+        #[cfg(target_os = "macos")]
+        self.state.tracks.echo.store(settings.echo, std::sync::atomic::Ordering::Release);
         self.recording_saver.set_device_info(
             microphone_device.as_ref().map(|d| d.name.clone()),
             system_device.as_ref().map(|d| d.name.clone())
@@ -295,6 +307,13 @@ impl RecordingManager {
         if let Err(e) = self.stream_manager.start_streams(microphone_device.clone(), system_device.clone(), None).await {
             self.cleanup_without_save().await;
             return Err(e.into());
+        }
+
+        #[cfg(target_os = "macos")]
+        if settings.echo && microphone_device.is_some()
+            && !self.state.tracks.processing.load(std::sync::atomic::Ordering::Acquire)
+        {
+            super::tracks::notice(&app, "Echo reduction unavailable. Recording with the selected microphone without voice processing.");
         }
 
         // Start device monitoring to detect disconnects

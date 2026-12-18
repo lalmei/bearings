@@ -26,6 +26,8 @@ use std::sync::atomic::AtomicBool;
 pub enum StreamBackend {
     /// CPAL-based stream (ScreenCaptureKit or default)
     Cpal(Stream),
+    #[cfg(target_os = "macos")]
+    Voice(super::voice_capture::VoiceCapture),
     /// Core Audio direct implementation (macOS only)
     #[cfg(target_os = "macos")]
     CoreAudio {
@@ -146,6 +148,15 @@ impl AudioStream {
                     "🎤 Stream: PulseAudio/PipeWire server unreachable ({}), falling back to CPAL",
                     e
                 ),
+            }
+        }
+
+        // A failed or stalled voice-processing stream retries through the
+        // standard device-specific path, never silently chasing a new input.
+        #[cfg(target_os = "macos")]
+        if device_type == DeviceType::Microphone && state.tracks.echo.swap(false, std::sync::atomic::Ordering::AcqRel) {
+            if let Some(voice) = super::voice_capture::VoiceCapture::open(device.clone(), state.clone()).await {
+                return Ok(Self {device, backend: StreamBackend::Voice(voice)});
             }
         }
 
@@ -644,6 +655,8 @@ impl AudioStream {
                 drop(stream);
             }
             #[cfg(target_os = "macos")]
+            StreamBackend::Voice(mut voice) => voice.stop().await,
+            #[cfg(target_os = "macos")]
             StreamBackend::CoreAudio { task } => {
                 // Abort the processing task and wait briefly for cleanup
                 if let Some(task_handle) = task {
@@ -723,7 +736,7 @@ impl AudioStreamManager {
 
         // Start microphone stream
         if let Some(mic_device) = microphone_device {
-            info!("🎤 Creating microphone stream: {} (always uses CPAL)", mic_device.name);
+            info!("🎤 Creating microphone stream: {}", mic_device.name);
             match create(mic_device.clone(), self.state.clone(), DeviceType::Microphone).await {
                 Ok(stream) => {
                     self.state.set_microphone_device(mic_device);

@@ -196,6 +196,7 @@ pub struct RecordingState {
 
     input_activity: Mutex<[InputActivity; 2]>,
     pub(super) vocabulary: super::transcription::vocabulary::LiveVocabulary,
+    pub(super) tracks: super::tracks::Tracks,
     pub(super) replay: super::playback::Replay,
 
     // Audio pipeline
@@ -231,6 +232,7 @@ impl RecordingState {
             system_device: Mutex::new(None),
             input_activity: Mutex::default(),
             vocabulary: Default::default(),
+            tracks: Default::default(),
             replay: Default::default(),
             audio_sender: Mutex::new(None),
             buffer_pool: AudioBufferPool::new(16, 48000), // Pool of 16 buffers with 48kHz samples capacity
@@ -583,6 +585,7 @@ impl Default for RecordingState {
             system_device: Mutex::new(None),
             input_activity: Mutex::default(),
             vocabulary: Default::default(),
+            tracks: Default::default(),
             replay: Default::default(),
             audio_sender: Mutex::new(None),
             buffer_pool: AudioBufferPool::new(16, 48000), // Pool of 16 buffers with 48kHz samples capacity

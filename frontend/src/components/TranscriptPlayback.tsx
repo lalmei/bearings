@@ -7,6 +7,8 @@ import { Pause, Play, Radio, RotateCcw, RotateCw } from 'lucide-react';
 import { formatCallTime } from '@/lib/live-call';
 import { Button } from './ui/button';
 
+const labels = { mixed: 'Mixed recording', microphone: 'Microphone', system: 'System audio' };
+type AudioTrack = keyof typeof labels;
 type Clip = { start: number; end: number; position: number; playing: boolean };
 const empty: Clip = { start: 0, end: 0, position: 0, playing: false };
 
@@ -16,6 +18,10 @@ export function useTranscriptPlayback({ meetingId, recordingId }: { meetingId?: 
   const [error, setError] = useState('');
   const [speed, setSpeed] = useState(1);
   const [pending, setPending] = useState(false);
+  const [tracks, setTracks] = useState<AudioTrack[]>([]);
+  const [selection, setSelection] = useState<{ meeting: string; track: AudioTrack }>();
+  const track = selection && selection.meeting === meetingId ? selection.track : 'mixed';
+  const resume = useRef<{ meeting: string; position: number; playing: boolean }>();
   const owner = useRef('');
   const media = useRef<HTMLAudioElement | null>(null);
   const rate = useRef(1);
@@ -34,7 +40,7 @@ export function useTranscriptPlayback({ meetingId, recordingId }: { meetingId?: 
     }
   }, [recordingId]);
 
-  const load = useCallback((url: string, start: number, autoplay: boolean) => {
+  const load = useCallback((url: string, start: number, autoplay: boolean, position = 0) => {
     const audio = new Audio();
     media.current = audio;
     const fail = () => {
@@ -49,7 +55,8 @@ export function useTranscriptPlayback({ meetingId, recordingId }: { meetingId?: 
       if (media.current !== audio) return;
       if (!Number.isFinite(audio.duration) || audio.duration <= 0) return fail();
       audio.playbackRate = rate.current;
-      setClip({ start, position: start, end: start + audio.duration, playing: false });
+      if (position > 0) audio.currentTime = Math.min(position, audio.duration);
+      setClip({ start, position: start + audio.currentTime, end: start + audio.duration, playing: false });
       setPending(false);
       if (autoplay) void audio.play().catch(fail);
     };
@@ -62,14 +69,30 @@ export function useTranscriptPlayback({ meetingId, recordingId }: { meetingId?: 
 
   useEffect(() => {
     let current = true;
+    setTracks([]);
+    setSelection(undefined);
+    if (meetingId) {
+      invoke<AudioTrack[]>('meeting_audio_tracks', { meetingId }).then(available => {
+        if (!current || !available?.length) return;
+        setTracks(available);
+        if (!available.includes('mixed')) setSelection({ meeting: meetingId, track: available[0] });
+      }).catch(() => {}); // Older recordings can still use the mixed recording.
+    }
+    return () => { current = false; };
+  }, [meetingId]);
+
+  useEffect(() => {
+    let current = true;
     setClip(empty);
     setLevels([]);
     setError('');
     setPending(false);
     if (meetingId) {
       setPending(true);
-      invoke<string>('meeting_audio_path', { meetingId }).then(path => {
-        if (current) load(convertFileSrc(path), 0, false);
+      const previous = resume.current?.meeting === meetingId ? resume.current : undefined;
+      resume.current = undefined;
+      invoke<string>('meeting_audio_path', { meetingId, track }).then(path => {
+        if (current) load(convertFileSrc(path), 0, !!previous?.playing, previous?.position);
       }).catch(() => {
         if (current) { setPending(false); setError('Saved recording unavailable.'); }
       });
@@ -85,16 +108,16 @@ export function useTranscriptPlayback({ meetingId, recordingId }: { meetingId?: 
       stop();
       void events?.then(remove => remove()).catch(() => {});
     };
-  }, [recordingId, meetingId, load, stop]);
+  }, [recordingId, meetingId, track, load, stop]);
 
   useEffect(() => {
     if (!meetingId || !clip.end) return;
     let current = true;
-    void invoke<number[]>('meeting_waveform', { meetingId, duration: clip.end }).then(values => {
+    void invoke<number[]>('meeting_waveform', { meetingId, track, duration: clip.end }).then(values => {
       if (current) setLevels(values);
     }).catch(() => {}); // A decoder failure should leave the scrubber usable.
     return () => { current = false; };
-  }, [meetingId, clip.end]);
+  }, [meetingId, track, clip.end]);
 
   const replay = useCallback(async (at?: number, bounds?: [number, number]) => {
     if (!recordingId) return;
@@ -129,6 +152,21 @@ export function useTranscriptPlayback({ meetingId, recordingId }: { meetingId?: 
       setError(typeof e === 'string' ? e : 'Replay unavailable.');
     }
   }, [recordingId, stop, load]);
+
+  function selectTrack(next: AudioTrack) {
+    if (!meetingId || pending || next === track || !tracks.includes(next)) return;
+    resume.current = { meeting: meetingId, position: clip.position, playing: clip.playing };
+    setSelection({ meeting: meetingId, track: next });
+  }
+
+  const cue = useCallback((position: number) => {
+    const audio = media.current;
+    if (!meetingId || !audio || !Number.isFinite(audio.duration) || !Number.isFinite(position)) return false;
+    audio.pause();
+    audio.currentTime = Math.max(0, Math.min(position, audio.duration));
+    setClip(c => ({ ...c, position: audio.currentTime, playing: false }));
+    return true;
+  }, [meetingId]);
 
   const seek = useCallback((position: number) => {
     if (!Number.isFinite(position)) return;
@@ -167,7 +205,7 @@ export function useTranscriptPlayback({ meetingId, recordingId }: { meetingId?: 
     setClip(empty);
   }, [stop]);
 
-  return {clip, levels, error, pending, speed, toggle, changeSpeed, seek, replay, close, live: Boolean(recordingId)};
+  return {clip, levels, track, tracks, selectTrack, cue, error, pending, speed, toggle, changeSpeed, seek, replay, close, live: Boolean(recordingId)};
 }
 
 export type Playback = ReturnType<typeof useTranscriptPlayback>;
@@ -183,6 +221,15 @@ export function TranscriptPlayback({player, onReturn}: {player: Playback; onRetu
     seek(scrub);
   }
   return <section aria-label={live ? 'Instant replay' : 'Recording playback'} className="shrink-0 space-y-1 border-t bg-background px-4 py-2 text-xs">
+    {!live && player.tracks.some(t => t !== 'mixed') && (
+      <div className="flex flex-wrap items-center justify-center gap-1" role="group" aria-label="Playback track">
+        {player.tracks.map(t => <Button key={t} size="sm" variant="ghost" disabled={pending}
+          aria-pressed={player.track === t} className="aria-pressed:bg-secondary aria-pressed:text-primary"
+          onClick={() => { setScrub(undefined); player.selectTrack(t); }}>
+          {labels[t]}
+        </Button>)}
+      </div>
+    )}
     {error && <p role="status" className="text-destructive">{error}</p>}
     {pending && <span role="status">Opening audio…</span>}
     {clip.end > 0 && <>

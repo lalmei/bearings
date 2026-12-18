@@ -9,6 +9,7 @@ import { motion } from 'framer-motion';
 import { TranscriptSettings } from '@/components/TranscriptSettings';
 import { RecordingSettings } from '@/components/RecordingSettings';
 import { MeetingPromptSettings } from '@/components/MeetingPromptSettings';
+import { AudioTrackSettings } from '@/components/AudioTrackSettings';
 import { PreferenceSettings } from '@/components/PreferenceSettings';
 import { RememberedVoices } from '@/components/SpeakerIdentity';
 import { ProfileSettings } from '@/components/ProfileSettings';
@@ -119,7 +120,8 @@ export default function SettingsPage() {
               <RememberedVoices />
               <PreferenceSettings />
             </TabsContent>
-            <TabsContent value="recording">
+            <TabsContent value="recording" className="space-y-6">
+              <AudioTrackSettings />
               <RecordingSettings />
             </TabsContent>
             <TabsContent value="Transcriptionmodels">

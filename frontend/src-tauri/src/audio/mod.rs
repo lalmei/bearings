@@ -20,6 +20,9 @@ pub mod ffmpeg_mixer;  // NEW: FFmpeg-style adaptive audio mixer
 pub mod recording_state;
 pub mod pipeline;
 pub mod playback;
+pub mod tracks;
+#[cfg(target_os = "macos")]
+mod voice_capture;
 pub mod stream;
 pub mod recording_manager;
 pub mod recording_commands;

@@ -114,6 +114,14 @@ function MainLayout({
       })
   }, [])
 
+  useEffect(() => {
+    let active = true;
+    const notice = listen<{ message: string }>('recording-notice', ({ payload }) => {
+      if (active && payload.message) toast.warning(payload.message, { duration: 10000 });
+    });
+    return () => { active = false; void notice.then(remove => remove()).catch(() => {}); };
+  }, []);
+
   // Disable context menu in production
   useEffect(() => {
     if (process.env.NODE_ENV === 'production') {

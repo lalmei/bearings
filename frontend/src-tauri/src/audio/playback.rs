@@ -72,7 +72,54 @@ fn wav(samples: &[i16]) -> Vec<u8> {
     out
 }
 
-async fn recording_path<R: Runtime>(
+#[derive(Clone, Copy, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AudioTrack {
+    Mixed,
+    Microphone,
+    System,
+}
+
+fn resolve_track(
+    folder: &std::path::Path,
+    track: AudioTrack,
+) -> Result<std::path::PathBuf, String> {
+    let tracks = folder.join("tracks");
+    let file = match track {
+        AudioTrack::Mixed => {
+            super::retranscription::find_audio_file(folder).map_err(|_| "No saved audio.")?
+        }
+        AudioTrack::Microphone => tracks.join("microphone.m4a"),
+        AudioTrack::System => tracks.join("system.m4a"),
+    };
+    let canonical = file.canonicalize().map_err(|_| "No saved audio.")?;
+    if !canonical.is_file() || canonical != file {
+        return Err("Recording unavailable.".into());
+    }
+    Ok(canonical)
+}
+
+#[tauri::command]
+pub async fn meeting_audio_tracks<R: Runtime>(
+    app: tauri::AppHandle<R>,
+    meeting_id: String,
+) -> Result<Vec<AudioTrack>, String> {
+    let folder = meeting_folder(&app, meeting_id).await?;
+    tokio::task::spawn_blocking(move || {
+        [
+            AudioTrack::Mixed,
+            AudioTrack::Microphone,
+            AudioTrack::System,
+        ]
+        .into_iter()
+        .filter(|track| resolve_track(&folder, *track).is_ok())
+        .collect()
+    })
+    .await
+    .map_err(|_| "Cannot read tracks.".into())
+}
+
+async fn meeting_folder<R: Runtime>(
     app: &tauri::AppHandle<R>,
     meeting_id: String,
 ) -> Result<std::path::PathBuf, String> {
@@ -86,17 +133,21 @@ async fn recording_path<R: Runtime>(
             .flatten()
             .ok_or("No saved audio.")?;
     tokio::task::spawn_blocking(move || {
-        let folder = std::fs::canonicalize(folder).map_err(|_| "Recording folder unavailable.")?;
-        let file = super::retranscription::find_audio_file(&folder)
-            .and_then(|p| Ok(p.canonicalize()?))
-            .map_err(|_| "No saved audio.")?;
-        if file.parent() != Some(folder.as_path()) || !file.is_file() {
-            return Err("Recording unavailable.".to_owned());
-        }
-        Ok(file)
+        std::fs::canonicalize(folder).map_err(|_| "Recording folder unavailable.".to_owned())
     })
     .await
     .map_err(|_| "Cannot open recording.")?
+}
+
+async fn recording_path<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    meeting_id: String,
+    track: Option<AudioTrack>,
+) -> Result<std::path::PathBuf, String> {
+    let folder = meeting_folder(app, meeting_id).await?;
+    tokio::task::spawn_blocking(move || resolve_track(&folder, track.unwrap_or(AudioTrack::Mixed)))
+        .await
+        .map_err(|_| "Cannot open recording.")?
 }
 
 // Grant only one file resolved from the saved meeting, never a caller-supplied path.
@@ -104,8 +155,9 @@ async fn recording_path<R: Runtime>(
 pub async fn meeting_audio_path<R: Runtime>(
     app: tauri::AppHandle<R>,
     meeting_id: String,
+    track: Option<AudioTrack>,
 ) -> Result<String, String> {
-    let file = recording_path(&app, meeting_id).await?;
+    let file = recording_path(&app, meeting_id, track).await?;
     app.asset_protocol_scope()
         .allow_file(&file)
         .map_err(|_| "Cannot open recording.")?;
@@ -129,11 +181,12 @@ pub async fn meeting_waveform<R: Runtime>(
     app: tauri::AppHandle<R>,
     meeting_id: String,
     duration: f64,
+    track: Option<AudioTrack>,
 ) -> Result<Vec<u8>, String> {
     if !duration.is_finite() || duration <= 0.0 || duration > 86400.0 {
         return Ok(vec![]);
     }
-    let file = recording_path(&app, meeting_id).await?;
+    let file = recording_path(&app, meeting_id, track).await?;
     tokio::task::spawn_blocking(move || {
         let ffmpeg = super::ffmpeg::find_ffmpeg_path().ok_or("No waveform decoder.")?;
         let size = (duration * 8000. / 128.).ceil() as usize;
@@ -285,6 +338,23 @@ pub async fn live_replay<R: Runtime>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn source_tracks_are_explicit_and_confined_to_the_session() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().canonicalize().unwrap();
+        let tracks = dir.join("tracks");
+        std::fs::create_dir(&tracks).unwrap();
+        let mic = tracks.join("microphone.m4a");
+        std::fs::write(&mic, b"mock").unwrap();
+        assert!(resolve_track(&dir, AudioTrack::Mixed).is_err());
+        assert_eq!(resolve_track(&dir, AudioTrack::Microphone).unwrap(), mic);
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&mic, tracks.join("system.m4a")).unwrap();
+            assert!(resolve_track(&dir, AudioTrack::System).is_err());
+        }
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     #[ignore = "requires a macOS audio output"]
