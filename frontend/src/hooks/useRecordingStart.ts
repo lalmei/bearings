@@ -21,7 +21,7 @@ const isTranscriptionRuntimeStartError = (error: unknown) =>
   String(error) === TRANSCRIPTION_RUNTIME_START_ERROR_CODE;
 
 interface UseRecordingStartReturn {
-  handleRecordingStart: (plan?: PlannedSession) => Promise<boolean>;
+  handleRecordingStart: (plan?: PlannedSession, calendarTitle?: string) => Promise<boolean>;
   isAutoStarting: boolean;
 }
 
@@ -115,7 +115,7 @@ export function useRecordingStart(
   const checkModelReady = checkTranscriptionModelReady;
 
   // Handle manual recording start (from button click)
-  const handleRecordingStart = useCallback(async (plan?: PlannedSession) => {
+  const handleRecordingStart = useCallback(async (plan?: PlannedSession, calendarTitle?: string) => {
     if (isStartingRef.current) {
       console.log('handleRecordingStart ignored - start already in progress');
       return false;
@@ -146,7 +146,7 @@ export function useRecordingStart(
 
       console.log('Selected transcription model ready - setting up meeting title and state');
 
-      const title = plan?.title ?? generateMeetingTitle();
+      const title = plan?.title ?? calendarTitle ?? generateMeetingTitle();
       setMeetingTitle(title);
 
       // Set STARTING status before initiating backend recording

@@ -44,6 +44,7 @@ pub mod console_utils;
 pub mod database;
 pub mod doodle;
 pub mod notifications;
+mod meeting_prompts;
 pub mod ollama;
 pub mod onboarding;
 pub mod openai;
@@ -253,6 +254,7 @@ static LANGUAGE_PREFERENCE: std::sync::LazyLock<StdMutex<String>> =
 #[derive(Debug, Deserialize)]
 struct RecordingArgs {
     save_path: String,
+    recording_id: Option<uuid::Uuid>,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -330,14 +332,17 @@ async fn stop_recording<R: Runtime>(app: AppHandle<R>, args: RecordingArgs) -> R
     log_info!("Attempting to stop recording...");
 
     // Call the actual audio recording system to stop
-    match audio::recording_commands::stop_recording(
-        app.clone(),
-        audio::recording_commands::RecordingArgs {
-            save_path: args.save_path.clone(),
-        },
-    )
-    .await
-    {
+    let stop_args = audio::recording_commands::RecordingArgs { save_path: args.save_path.clone() };
+    let outcome = if let Some(id) = args.recording_id {
+        // A delayed meeting countdown must never end a later recording.
+        let Ok(session) = audio::recording_commands::live_session(id) else {
+            return Ok(audio::recording_commands::StopOutcome::NotActive);
+        };
+        audio::recording_commands::stop_recording_for_session(app.clone(), stop_args, Some(&session)).await
+    } else {
+        audio::recording_commands::stop_recording(app.clone(), stop_args).await
+    };
+    match outcome {
         Ok(audio::recording_commands::StopOutcome::Stopped) => {
             RECORDING_FLAG.store(false, Ordering::SeqCst);
             tray::update_tray_menu(&app);
@@ -820,6 +825,8 @@ pub fn run() {
             groq::groq::get_groq_models,
             api::api_get_meetings,
             database::planned_sessions::list_planned_sessions,
+            meeting_prompts::upcoming_calendar_events,
+            meeting_prompts::detected_meeting_apps,
             database::planned_sessions::create_planned_session,
             api::api_search_transcripts,
             api::api_get_profile,

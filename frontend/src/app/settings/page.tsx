@@ -8,6 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { motion } from 'framer-motion';
 import { TranscriptSettings } from '@/components/TranscriptSettings';
 import { RecordingSettings } from '@/components/RecordingSettings';
+import { MeetingPromptSettings } from '@/components/MeetingPromptSettings';
 import { PreferenceSettings } from '@/components/PreferenceSettings';
 import { RememberedVoices } from '@/components/SpeakerIdentity';
 import { ProfileSettings } from '@/components/ProfileSettings';
@@ -114,6 +115,7 @@ export default function SettingsPage() {
 
             <TabsContent value="general" className="space-y-6">
               <ProfileSettings />
+              <MeetingPromptSettings />
               <RememberedVoices />
               <PreferenceSettings />
             </TabsContent>

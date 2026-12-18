@@ -922,7 +922,7 @@ pub async fn stop_recording<R: Runtime>(
     stop_recording_for_session(app, args, None).await
 }
 
-async fn stop_recording_for_session<R: Runtime>(
+pub(crate) async fn stop_recording_for_session<R: Runtime>(
     app: AppHandle<R>,
     _args: RecordingArgs,
     expected_session: Option<&Arc<super::RecordingState>>,
@@ -1343,7 +1343,7 @@ pub async fn is_recording_paused() -> bool {
     }
 }
 
-pub(super) fn live_session(recording_id: uuid::Uuid) -> Result<Arc<super::RecordingState>, String> {
+pub(crate) fn live_session(recording_id: uuid::Uuid) -> Result<Arc<super::RecordingState>, String> {
     RECORDING_MANAGER
         .lock()
         .unwrap()

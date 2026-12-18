@@ -12,6 +12,14 @@ fn main() {
         println!("cargo:rustc-link-lib=framework=AVFoundation");
         println!("cargo:rustc-link-lib=framework=Cocoa");
         println!("cargo:rustc-link-lib=framework=Foundation");
+        println!("cargo:rustc-link-lib=framework=EventKit");
+        println!("cargo:rustc-link-lib=framework=CoreAudio");
+        println!("cargo:rerun-if-changed=src/meeting_prompts.m");
+        cc::Build::new()
+            .file("src/meeting_prompts.m")
+            .flag("-fobjc-arc")
+            .flag("-fblocks")
+            .compile("meeting_prompts");
 
         // Let the enhanced_macos crate handle its own Swift compilation
         // The swift-rs crate build will be handled in the enhanced_macos crate's build.rs

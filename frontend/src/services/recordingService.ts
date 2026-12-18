@@ -126,9 +126,9 @@ export class RecordingService {
    * @param savePath - Path to save audio file
    * @returns The shutdown ownership outcome
    */
-  async stopRecording(savePath: string): Promise<StopOutcome> {
+  async stopRecording(savePath: string, recordingId?: string): Promise<StopOutcome> {
     return invoke('stop_recording', {
-      args: { save_path: savePath }
+      args: { save_path: savePath, ...(recordingId ? { recording_id: recordingId } : {}) }
     });
   }
 

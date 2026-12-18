@@ -13,14 +13,20 @@ import { transcriptService } from '@/services/transcriptService';
 import './recording-controls.css';
 
 export interface RecordingStartControl {
-  start: (plan?: PlannedSession) => void;
+  start: (plan?: PlannedSession, prompt?: MeetingStart) => void;
+  stopIfCurrent: (id: string) => void;
+}
+
+interface MeetingStart {
+  title?: string;
+  onStarted?: (recordingId: string) => void;
 }
 
 interface RecordingControlsProps {
   startControlRef?: Ref<RecordingStartControl>;
   isRecording: boolean;
   onRecordingStop: (callApi: boolean) => void;
-  onRecordingStart: (plan?: PlannedSession) => void | Promise<void>;
+  onRecordingStart: (plan?: PlannedSession, title?: string) => void | Promise<boolean | void>;
   showPill?: boolean;
   onTranscriptionError?: (message: string) => void;
   onStopInitiated?: () => void;
@@ -126,20 +132,28 @@ export function RecordingControls({
     };
   }, []);
 
-  async function start(plan?: PlannedSession) {
+  async function start(plan?: PlannedSession, prompt?: MeetingStart) {
     setDeviceError(null);
+    let release: (() => void) | undefined;
+    let firstRecording: string | undefined;
     try {
-      await onRecordingStart(plan);
+      if (prompt?.onStarted) {
+        release = await recordingService.onRecordingStarted(id => { firstRecording ??= id; });
+      }
+      const started = await onRecordingStart(plan, prompt?.title);
+      if (started && firstRecording) prompt?.onStarted?.(firstRecording);
     } catch (error) {
       setDeviceError(describeStartError(error));
+    } finally {
+      release?.();
     }
   }
 
-  async function stop() {
+  async function stop(expected?: string) {
     try {
       const dataDir = await appDataDir();
       const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const outcome = await recordingService.stopRecording(`${dataDir}/recording-${timestamp}.wav`);
+      const outcome = await recordingService.stopRecording(`${dataDir}/recording-${timestamp}.wav`, expected);
       if (outcome !== 'stopped') return;
       onStopInitiated?.();
       onRecordingStop(true);
@@ -154,10 +168,15 @@ export function RecordingControls({
   const stopping = pendingControl === 'stop' || isStopping;
   const busy = Boolean(pendingControl) || starting || stopping || isParentProcessing || isSaving;
   const disabled = busy || (!isRecording && isRecordingDisabled);
-  const requestStart = (plan?: PlannedSession) => {
-    if (!disabled && !isRecording) void runControlAction('start', () => start(plan));
+  const requestStart = (plan?: PlannedSession, prompt?: MeetingStart) => {
+    if (!disabled && !isRecording) void runControlAction('start', () => start(plan, prompt));
   };
-  useImperativeHandle(startControlRef, () => ({ start: requestStart }));
+  useImperativeHandle(startControlRef, () => ({
+    start: requestStart,
+    stopIfCurrent: id => {
+      if (id && isRecording && recordingId === id && !disabled) void runControlAction('stop', () => stop(id));
+    },
+  }));
   const label = isRecording ? 'Stop recording' : 'Start listening';
   const seconds = Math.floor(activeDuration ?? 0);
   const elapsed = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;

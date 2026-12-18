@@ -27,7 +27,7 @@ mock.module('@tauri-apps/api/path', () => ({ appDataDir: async () => '/tmp' }));
 mock.module('@tauri-apps/api/event', () => ({ listen: async () => () => {} }));
 mock.module('../../src/contexts/RecordingStateContext', () => ({
   useRecordingState: () => ({
-    isRecording: true, isPaused, isStartingRecording: false, isStopping: globalStopping,
+    isRecording: true, recordingId: 'active', isPaused, isStartingRecording: false, isStopping: globalStopping,
     activeDuration, audioInputs, pendingControl: null,
     runControlAction: (_action: string, run: () => Promise<void>) => run(),
   }),
@@ -35,6 +35,22 @@ mock.module('../../src/contexts/RecordingStateContext', () => ({
 const { RecordingControls, RecordingPauseButton } = await import('../../src/components/RecordingControls');
 let renderer: ReactTestRenderer | undefined;
 afterEach(async () => { if (renderer) await act(async () => renderer!.unmount()); });
+
+test('the meeting countdown cannot stop a different recording', async () => {
+  outcome = 'stopped';
+  const control = React.createRef<import('../../src/components/RecordingControls').RecordingStartControl>();
+  const postprocess = mock(() => {});
+  await act(async () => {
+    renderer = create(<RecordingControls isRecording startControlRef={control} onRecordingStop={postprocess}
+      onRecordingStart={() => {}} isRecordingDisabled={false} isParentProcessing={false} />);
+  });
+  invoke.mockClear();
+  await act(async () => control.current!.stopIfCurrent('stale'));
+  expect(invoke).not.toHaveBeenCalled();
+  await act(async () => control.current!.stopIfCurrent('active'));
+  expect(invoke).toHaveBeenCalledWith('stop_recording', { args: expect.objectContaining({ recording_id: 'active' }) });
+  expect(postprocess).toHaveBeenCalledWith(true);
+});
 
 for (const result of ['stopped', 'already_stopping', 'not_active']) {
   test(`Stop outcome ${result} only processes the owning shutdown`, async () => {

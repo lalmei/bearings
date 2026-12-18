@@ -11,6 +11,7 @@ import { AudioSourceDialog } from './_components/AudioSourceDialog';
 import { BackgroundJobs } from './_components/BackgroundJobs';
 import { CompletedSessionReview } from './_components/CompletedSessionReview';
 import { SessionLibrary } from './_components/SessionLibrary';
+import { MeetingPrompts } from './_components/MeetingPrompts';
 import { PlanSessionForm } from './_components/PlanSessionForm';
 import type { PlannedSession } from '@/lib/planned-sessions';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
@@ -216,6 +217,8 @@ function MeetingWorkspace() {
         onDelete={deleteRecoverableMeeting}
         onLoadPreview={loadMeetingTranscripts}
       />
+      <MeetingPrompts control={startControl} disabled={startUnavailable || showRecoveryDialog}
+        agenda={library && librarySection === 'planned' && !params.get('plan')} />
       {showHome && (
         <div className="bearings-dashboard">
           <h1>Home</h1>
@@ -272,9 +275,10 @@ function MeetingWorkspace() {
           isRecording={recordingState.isRecording}
           onRecordingStop={(callApi = true) => handleRecordingStop(callApi)}
           showPill={!library && !planForm && (!setup || recordingState.isRecording)}
-          onRecordingStart={async plan => {
-            const started = await handleRecordingStart(plan);
-            if (started && (setup || library)) router.replace('/?view=live');
+          onRecordingStart={async (plan, title) => {
+            const started = await handleRecordingStart(plan, title);
+            if (started && (setup || planForm || library)) router.replace('/?view=live');
+            return started;
           }}
           onStopInitiated={() => setIsStopping(true)}
           onTranscriptionError={(message) => showModal('errorAlert', message)}
