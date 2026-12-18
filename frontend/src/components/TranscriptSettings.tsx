@@ -5,6 +5,7 @@ import { Input } from './ui/input';
 import { Button } from './ui/button';
 import { Label } from './ui/label';
 import { Eye, EyeOff, Lock, Unlock } from 'lucide-react';
+import { SpeechComparison } from './SpeechComparison';
 import { ModelManager } from './WhisperModelManager';
 import { ParakeetModelManager } from './ParakeetModelManager';
 
@@ -104,7 +105,7 @@ export function TranscriptSettings({ transcriptModelConfig, setTranscriptModelCo
                 <div className="space-y-4 pb-6">
                     <div>
                         <Label className="block text-sm font-medium text-muted-foreground mb-1">
-                            Transcript Model
+                            Live transcription
                         </Label>
                         <div className="flex space-x-2 mx-1">
                             <Select
@@ -121,8 +122,8 @@ export function TranscriptSettings({ transcriptModelConfig, setTranscriptModelCo
                                     <SelectValue placeholder="Select provider" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="parakeet">⚡ Parakeet (Recommended - Real-time / Accurate)</SelectItem>
-                                    <SelectItem value="localWhisper">🏠 Local Whisper (High Accuracy)</SelectItem>
+                                    <SelectItem value="parakeet">Parakeet · On device</SelectItem>
+                                    <SelectItem value="localWhisper">Whisper · On device</SelectItem>
                                     {/* <SelectItem value="deepgram">☁️ Deepgram (Backup)</SelectItem>
                                     <SelectItem value="elevenLabs">☁️ ElevenLabs</SelectItem>
                                     <SelectItem value="groq">☁️ Groq</SelectItem>
@@ -152,6 +153,15 @@ export function TranscriptSettings({ transcriptModelConfig, setTranscriptModelCo
                         </div>
                     </div>
 
+                    {(uiProvider === 'localWhisper' || uiProvider === 'parakeet') && (
+                        <div className="space-y-1 text-sm">
+                            <p className="font-medium">After recording · Whisper Large</p>
+                            <p className="text-muted-foreground">
+                                Bearings runs a final pass automatically. Your vocabulary applies to live captions and the final transcript.
+                            </p>
+                        </div>
+                    )}
+
                     {uiProvider === 'localWhisper' && (
                         <div className="mt-6">
                             <ModelManager
@@ -172,6 +182,10 @@ export function TranscriptSettings({ transcriptModelConfig, setTranscriptModelCo
                         </div>
                     )}
 
+
+                    {(uiProvider === 'localWhisper' || uiProvider === 'parakeet') && (
+                        <SpeechComparison provider={uiProvider} />
+                    )}
 
                     {requiresApiKey && (
                         <div>

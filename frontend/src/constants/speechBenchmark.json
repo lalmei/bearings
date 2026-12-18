@@ -1,0 +1,113 @@
+{
+  "hardware": "Apple M3",
+  "os": "macOS 27.0.1",
+  "fixtures_sha256": "b5ff49873eb75217e3ab764a3998093e4ba9329b3613e60d71048b0dc778429e",
+  "audio_sha256": "18c41929505aff2243454ab1636ec8cff2a9e65fdbb51b8123f181c9cdb058b9",
+  "runs": {
+    "parakeet": {
+      "model": "Parakeet TDT v3 INT8",
+      "baseline": {
+        "utterances": 9,
+        "word_error_pct": 13.43,
+        "reference_words": 67,
+        "word_edits": 9,
+        "term_hits": 5,
+        "term_references": 13,
+        "exact_term_recall_pct": 38.46,
+        "exact_term_precision_pct": 100.0,
+        "excess_term_mentions": 0,
+        "words_during_silence": 0,
+        "first_caption_ms": null,
+        "caption_lag_ms": null,
+        "final_pass_ms": null,
+        "recovery_ms": null
+      },
+      "vocabulary": {
+        "utterances": 9,
+        "word_error_pct": 7.46,
+        "reference_words": 67,
+        "word_edits": 5,
+        "term_hits": 8,
+        "term_references": 13,
+        "exact_term_recall_pct": 61.54,
+        "exact_term_precision_pct": 100.0,
+        "excess_term_mentions": 0,
+        "words_during_silence": 0,
+        "first_caption_ms": null,
+        "caption_lag_ms": null,
+        "final_pass_ms": null,
+        "recovery_ms": null
+      }
+    },
+    "whisper": {
+      "model": "Whisper Large v3 Q5_0",
+      "baseline": {
+        "utterances": 9,
+        "word_error_pct": 13.43,
+        "reference_words": 67,
+        "word_edits": 9,
+        "term_hits": 5,
+        "term_references": 13,
+        "exact_term_recall_pct": 38.46,
+        "exact_term_precision_pct": 100.0,
+        "excess_term_mentions": 0,
+        "words_during_silence": 1,
+        "first_caption_ms": null,
+        "caption_lag_ms": null,
+        "final_pass_ms": null,
+        "recovery_ms": null
+      },
+      "vocabulary": {
+        "utterances": 9,
+        "word_error_pct": 5.97,
+        "reference_words": 67,
+        "word_edits": 4,
+        "term_hits": 10,
+        "term_references": 13,
+        "exact_term_recall_pct": 76.92,
+        "exact_term_precision_pct": 100.0,
+        "excess_term_mentions": 0,
+        "words_during_silence": 0,
+        "first_caption_ms": null,
+        "caption_lag_ms": null,
+        "final_pass_ms": null,
+        "recovery_ms": null
+      }
+    },
+    "apple": {
+      "model": "Apple Speech (en-US)",
+      "baseline": {
+        "utterances": 9,
+        "word_error_pct": 25.37,
+        "reference_words": 67,
+        "word_edits": 17,
+        "term_hits": 3,
+        "term_references": 13,
+        "exact_term_recall_pct": 23.08,
+        "exact_term_precision_pct": 100.0,
+        "excess_term_mentions": 0,
+        "words_during_silence": 0,
+        "first_caption_ms": null,
+        "caption_lag_ms": null,
+        "final_pass_ms": null,
+        "recovery_ms": null
+      },
+      "vocabulary": {
+        "utterances": 9,
+        "word_error_pct": 25.37,
+        "reference_words": 67,
+        "word_edits": 17,
+        "term_hits": 3,
+        "term_references": 13,
+        "exact_term_recall_pct": 23.08,
+        "exact_term_precision_pct": 100.0,
+        "excess_term_mentions": 0,
+        "words_during_silence": 0,
+        "first_caption_ms": null,
+        "caption_lag_ms": null,
+        "final_pass_ms": null,
+        "recovery_ms": null
+      }
+    }
+  }
+}

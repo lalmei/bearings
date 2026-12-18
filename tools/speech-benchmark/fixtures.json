@@ -1,0 +1,11 @@
+[
+  {"id":"names","say":"Maya asked Jon to review the Terreaux catalog on Thursday.","reference":"Maya asked Jon to review the Terreaux catalog on Thursday.","terms":["Maya","Jon","Terreaux","SureWerx"]},
+  {"id":"products","say":"Please send the Sure Works and Fall Safe records to Leo.","reference":"Please send the SureWerx and FallSafe records to Leo.","terms":["SureWerx","FallSafe","Leo","GitButler"]},
+  {"id":"software","say":"Open Git Butler and look for the Bearings release.","reference":"Open GitButler and look for the Bearings release.","terms":["GitButler","Bearings","FallSafe","Terreaux"]},
+  {"id":"phrase","say":"The meeting with Northline Supply starts on Tuesday.","reference":"The meeting with Northline Supply starts on Tuesday.","terms":["Northline Supply","Northline Systems","Maya"]},
+  {"id":"negative","say":"Are you sure it works? The microphone is quiet.","reference":"Are you sure it works? The microphone is quiet.","terms":["SureWerx","FallSafe","Terreaux","GitButler"]},
+  {"id":"homophone","say":"It may fall safely onto the grass.","reference":"It may fall safely onto the grass.","terms":["FallSafe","Maya","SureWerx"]},
+  {"id":"repeated","say":"Jon will call Maya. Maya will call Jon.","reference":"Jon will call Maya. Maya will call Jon.","terms":["Maya","Jon","Leo"]},
+  {"id":"ordinary","say":"I can review the final pages after lunch.","reference":"I can review the final pages after lunch.","terms":[]},
+  {"id":"silent","say":"","reference":"","terms":["SureWerx","Maya","GitButler","Terreaux"]}
+]
