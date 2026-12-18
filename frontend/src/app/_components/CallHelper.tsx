@@ -11,6 +11,8 @@ import { toast } from 'sonner';
 import { Pin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CallCodexPicker, type CallCodexSelection } from './CallCodexPicker';
+import { PersonalNotes } from '@/components/PersonalNotes';
+import { changeNotes, isPersonal, readPersonalDraft, personalDraftKey, type NoteChange } from '@/lib/personal-notes';
 import { LiveCallNotes } from '@/components/LiveCallNotes';
 import { LiveCallReply } from '@/components/LiveCallReply';
 import { useConfig } from '@/contexts/ConfigContext';
@@ -36,8 +38,10 @@ type Request = NonNullable<ReturnType<typeof prepareCallTurn>> & { key: string; 
 type CallHelperView = 'reply' | 'notes' | 'recap';
 
 export function CallHelper({
-  vocabularyOpen, closeVocabulary, onSeek, onHighlight, view, setView, inlineReplyAnchor, materialsAnchor, notesAnchor, manualNotes, lines, onStar, people, activeSpeaker,
+  noteTarget, notePosition, vocabularyOpen, closeVocabulary, onSeek, onHighlight, view, setView, inlineReplyAnchor, materialsAnchor, notesAnchor, manualNotes, lines, onStar, people, activeSpeaker,
 }: {
+  noteTarget?: {at: number};
+  notePosition: number;
   vocabularyOpen: boolean;
   closeVocabulary: () => void;
   onSeek: (time: number) => void;
@@ -262,6 +266,22 @@ export function CallHelper({
     setChecking(null);
   }, [isPaused]);
 
+  // Keep handwritten notes out of the helper prompt and generated notes.
+  const [personalRevision, refreshPersonal] = useState(0);
+  const personal = useMemo(() => {
+    if (!currentMeetingId || !recording) return [];
+    try { return readPersonalDraft(currentMeetingId); }
+    catch { return []; }
+  }, [currentMeetingId, recording, personalRevision]);
+  const changePersonal = useCallback(async (change: NoteChange) => {
+    const { recording, currentMeetingId } = runtime.current;
+    if (!recording || !currentMeetingId) throw new Error('This session ended.');
+    const updated = changeNotes(readPersonalDraft(currentMeetingId), change).filter(isPersonal);
+    try { sessionStorage.setItem(personalDraftKey(currentMeetingId), JSON.stringify(updated)); }
+    catch { throw new Error('Could not store this note. Check your available space.'); }
+    refreshPersonal(i => i + 1);
+  }, []);
+
   const notes = useMemo(() => [...conversation.notes, ...saved, ...(manualNotes ?? [])], [conversation, saved, manualNotes]);
 
   useEffect(() => {
@@ -320,6 +340,13 @@ export function CallHelper({
     const connection = new BroadcastChannel(COMPACT_CALL_CHANNEL);
     channel.current = connection;
     connection.onmessage = ({ data }) => {
+      if (data?.noteChange && data.meeting && data.meeting === runtime.current.currentMeetingId) {
+        const report = (error?: string) => {
+          if (channel.current === connection) connection.postMessage({ noteAck: data.request, error });
+        };
+        void changePersonal(data.noteChange).then(() => report(), () => report('Could not save. Check the latest notes and retry.'));
+        return;
+      }
       if (data?.star && data.meeting && data.meeting === snapshot.current.meeting) {
         starRef.current(data.star);
         return;
@@ -348,12 +375,13 @@ export function CallHelper({
       queued: recording ? queue.length : 0,
       paused: recording && paused,
       notes: recording ? notes.slice(-30) : [],
+      personal,
       lines: recording ? lines.slice(-30) : [],
       vocabulary: recording ? vocabulary : undefined,
       catchUp: recording ? conversation.catchUp : undefined,
     };
     channel.current?.postMessage({ snapshot: snapshot.current });
-  }, [recording, currentMeetingId, active, checking, pinned, queue.length, paused, notes, conversation, vocabulary, lines]);
+  }, [recording, currentMeetingId, active, checking, pinned, queue.length, paused, notes, conversation, vocabulary, lines, personal]);
 
   const loadFiles = async (event: ChangeEvent<HTMLInputElement>, projectFolder = false) => {
     const all = Array.from(event.currentTarget.files ?? []);
@@ -437,12 +465,18 @@ export function CallHelper({
       </div>
     </details>
   );
-  if (vocabularyOpen) return <div className="p-4">
+  return <>
+    <div hidden={view !== 'notes'} className="space-y-4 p-4">
+      {recording && currentMeetingId && <PersonalNotes key={currentMeetingId} notes={personal} position={notePosition}
+        target={noteTarget} change={changePersonal} onSeek={onSeek} />}
+      <h3 className="border-t pt-3 font-semibold">Call notes</h3>
+      <LiveCallNotes notes={notes} onSeek={onSeek} />
+    </div>
+    {vocabularyOpen ? <div className="p-4">
     {materialsAnchor && createPortal(materials, materialsAnchor)}
     <VocabularyEditor key={currentMeetingId} value={vocabulary} close={closeVocabulary} />
-  </div>;
-  return (
-    <section id="live-call-helper" aria-label="Call helper" className="w-full min-w-0 space-y-3 p-4 text-sm">
+    </div> :
+    <section hidden={view === 'notes'} id="live-call-helper" aria-label="Call helper" className="w-full min-w-0 space-y-3 p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-[15px] font-semibold">
           <Image className="bearings-mark" src="/logo.svg" alt="" width={20} height={20} />Call helper
@@ -455,17 +489,15 @@ export function CallHelper({
         data={people} active={activeSpeaker ? people.confirmed[activeSpeaker] : undefined} />}
       {materialsAnchor && createPortal(materials, materialsAnchor)}
       {inlineReplyAnchor ? createPortal(replyPanel, inlineReplyAnchor) : replyPanel}
-      {notesAnchor && view !== 'reply' && createPortal(
+      {notesAnchor && view === 'recap' && createPortal(
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2>{view === 'recap' ? 'Catch me up' : 'Notes'}</h2>
-           {view === 'recap' && <Button variant="outline" size="sm" onClick={() => setView('reply')}>Back to conversation</Button>}
+            <h2>Catch me up</h2>
+            <Button variant="outline" size="sm" onClick={() => setView('reply')}>Back to conversation</Button>
           </div>
-          {view === 'recap'
-            ? <ConversationCatchUp key={currentMeetingId} current={conversation.catchUp} onSeek={onSeek} />
-            : <LiveCallNotes notes={notes} onSeek={onSeek} />}
+          <ConversationCatchUp key={currentMeetingId} current={conversation.catchUp} onSeek={onSeek} />
         </div>, notesAnchor,
       )}
-    </section>
-  );
+    </section>}
+  </>;
 }

@@ -1,3 +1,4 @@
+import { personalDraftKey, readPersonalDraft, type PersonalNote } from './personal-notes';
 import type { RecordingInputLevels } from '@/services/recordingService';
 import type { TranscriptSegmentData } from '@/types';
 import type { Vocabulary } from './vocabulary';
@@ -19,7 +20,7 @@ export type CallReply = {
 };
 export type CallNote = {
   key: string;
-  kind: 'Decision' | 'Commitment' | 'Open question' | 'Answered question' | 'Saved suggestion' | 'Starred line' | 'Audio interruption';
+  kind: 'Decision' | 'Commitment' | 'Open question' | 'Answered question' | 'Saved suggestion' | 'Starred line' | 'Audio interruption' | 'Personal note';
   interruptedInput?: keyof RecordingInputLevels;
   text: string;
   at?: number;
@@ -36,6 +37,7 @@ export type CompactCallSnapshot = {
   catchUp?: CatchUp;
   vocabulary?: Vocabulary;
   lines?: TranscriptSegmentData[];
+  personal?: PersonalNote[];
 };
 export type CompactCallAction = 'sync' | 'next' | 'pin' | 'pinned' | 'pause' | 'save';
 
@@ -84,14 +86,20 @@ export function saveLiveCallNotes(recordingId: string, notes: CallNote[]) {
   try { sessionStorage.setItem(noteStorageKey(recordingId), JSON.stringify(notes)); } catch { /* Leave live notes available in memory. */ }
 }
 
-export async function retainLiveCallNotes(recordingId: string | null, meetingId: string, transcripts: LiveCallTurn[]) {
+export async function retainLiveCallNotes(
+  recordingId: string | null, meetingId: string, transcripts: LiveCallTurn[],
+  save = (notes: CallNote[]) => invoke<void>('call_helper_save_notes', { meetingId, notes }),
+  storage: Pick<Storage, 'getItem' | 'removeItem'> = sessionStorage,
+) {
   const key = recordingId ? noteStorageKey(recordingId) : null;
-  const draft: CallNote[] = key ? JSON.parse(sessionStorage.getItem(key) ?? '[]') : [];
-  const notes = [...readConversation(transcripts).notes, ...draft.filter(note => note.kind === 'Saved suggestion' || note.kind === 'Starred line' || note.kind === 'Audio interruption')];
+  const draft: CallNote[] = key ? JSON.parse(storage.getItem(key) ?? '[]') : [];
+  const personal = recordingId ? readPersonalDraft(recordingId, storage) : [];
+  const notes = [...personal, ...readConversation(transcripts).notes, ...draft.filter(note => note.kind === 'Saved suggestion' || note.kind === 'Starred line' || note.kind === 'Audio interruption')];
   if (notes.length) {
-    await invoke('call_helper_save_notes', { meetingId, notes });
+    await save(notes);
   }
-  if (key) sessionStorage.removeItem(key);
+  if (key) storage.removeItem(key);
+  if (recordingId) storage.removeItem(personalDraftKey(recordingId));
 }
 
 export function readLiveCallNotes(meetingId: string) {

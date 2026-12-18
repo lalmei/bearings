@@ -62,9 +62,10 @@ export function TranscriptPanel({
   const isLinux = useIsLinux();
   const [highlight, setHighlight] = useState<CallHighlight | null>(null);
   const [callView, setCallView] = useState<'reply' | 'notes' | 'recap'>('reply');
+  const [noteTarget, setNoteTarget] = useState<{at: number}>();
   const [vocabulary, setVocabulary] = useState(false);
   const player = useTranscriptPlayback({recordingId: isRecording && !isStopping ? recordingId : undefined});
-  useEffect(() => setVocabulary(false), [recordingId]);
+  useEffect(() => { setVocabulary(false); setNoteTarget(undefined); }, [recordingId]);
   const [inlineReplyAnchor, setInlineReplyAnchor] = useState<HTMLDivElement | null>(null);
   const [narrow, setNarrow] = useState(false);
   const [materialsAnchor, setMaterialsAnchor] = useState<HTMLDivElement | null>(null);
@@ -198,7 +199,7 @@ export function TranscriptPanel({
             </ButtonGroup>
           </div>
         </nav>
-        <div className="bearings-transcript-grid" data-vocabulary={vocabulary} hidden={callView !== 'reply'}>
+        <div className="bearings-transcript-grid" data-vocabulary={vocabulary || callView === 'notes'} hidden={callView === 'recap'}>
           <div className="bearings-transcript-column">
             <VirtualizedTranscriptView
               segments={segments}
@@ -212,6 +213,9 @@ export function TranscriptPanel({
               inlineReplyRef={narrow ? setInlineReplyAnchor : undefined}
               playbackTime={player.clip.end ? player.clip.position : undefined}
               onSeek={isRecording && !isStopping ? seek : undefined}
+              onNote={isRecording && !isStopping ? at => {
+                setNoteTarget({ at }); setVocabulary(false); setCallView('notes');
+              } : undefined}
               onStar={isRecording ? toggleStar : undefined}
               disableAutoScroll={scrollPaused || !!player.clip.end}
               showConfidence={true}
@@ -238,12 +242,13 @@ export function TranscriptPanel({
               onHighlight={setHighlight} view={callView} setView={setCallView}
               inlineReplyAnchor={narrow ? inlineReplyAnchor : null}
               materialsAnchor={materialsAnchor}
-              notesAnchor={notesAnchor}
+              notesAnchor={notesAnchor} noteTarget={noteTarget}
+              notePosition={player.clip.end ? player.clip.position : activeDuration ?? 0}
               manualNotes={manualNotes} lines={segments} onStar={toggleStar}
             />
           </aside>
         </div>
-        <section className="bearings-workspace-pane" ref={setNotesAnchor} hidden={callView === 'reply'} />
+        <section className="bearings-workspace-pane" ref={setNotesAnchor} hidden={callView !== 'recap'} />
         <TranscriptPlayback player={player} onReturn={() => {
           openReply();
           setReadingPosition(undefined);

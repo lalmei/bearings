@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import Image from 'next/image';
+import { PersonalNotes } from '@/components/PersonalNotes';
+import type { NoteChange } from '@/lib/personal-notes';
 import { InterruptionMarker, LiveCallNotes } from '@/components/LiveCallNotes';
 import { VirtualizedTranscriptView } from '@/components/VirtualizedTranscriptView';
 import { VocabularyEditor } from '@/components/Vocabulary';
@@ -32,6 +34,7 @@ export default function CompactCallHelper() {
   const [collapsed, setCollapsed] = useState(false);
   const [tab, setTab] = useState('Call Helper');
   const scroll = useRef<HTMLDivElement>(null);
+  const [target, setTarget] = useState<{ at: number }>();
   const [error, setError] = useState('');
   const connection = useRef<BroadcastChannel | null>(null);
 
@@ -48,9 +51,28 @@ export default function CompactCallHelper() {
 
   useEffect(() => {
     setExpanded(false);
+    setTarget(undefined);
     setTab('Call Helper');
     setVocabulary(false);
   }, [state?.meeting]);
+
+  function changePersonal(noteChange: NoteChange) {
+    const channel = connection.current;
+    return new Promise<void>((resolve, reject) => {
+      if (!channel || !state?.meeting) return reject(new Error('Session unavailable.'));
+      const request = crypto.getRandomValues(new Uint32Array(4)).join('-');
+      const finish = (error?: string) => {
+        clearTimeout(timeout);
+        channel.removeEventListener('message', receive);
+        if (error) reject(new Error(error));
+        else resolve();
+      };
+      const receive = ({data}: MessageEvent) => { if (data?.noteAck === request) finish(data.error); };
+      const timeout = setTimeout(() => finish('Save unconfirmed. Check the main window.'), 4000);
+      channel.addEventListener('message', receive);
+      channel.postMessage({meeting: state.meeting, noteChange, request});
+    });
+  }
 
   function act(action: CompactCallAction) {
     connection.current?.postMessage({ action, meeting: state?.meeting });
@@ -96,12 +118,17 @@ export default function CompactCallHelper() {
             if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
           });
         }} />
+        {state?.meeting && <div hidden={tab !== 'Notes' || vocabulary}>
+          <PersonalNotes key={state.meeting} notes={state.personal ?? []} position={player.clip.end ? player.clip.position : activeDuration ?? 0}
+            target={target} change={changePersonal} onSeek={at => { setTab('Transcript'); player.seek(at); }} />
+        </div>}
         {vocabulary ? <VocabularyEditor value={state?.vocabulary} close={() => setVocabulary(false)}
           send={edit => { setError(''); connection.current?.postMessage({meeting: state?.meeting, edit}); }} /> : tab === 'Transcript' ? (
           <div className="flex h-[45vh] flex-col rounded-lg bg-card">
             <VirtualizedTranscriptView segments={state?.lines ?? []} workspaceScrollRef={scroll}
               isRecording={isRecording} isPaused={isPaused} disableAutoScroll={!!player.clip.end}
               onSeek={player.seek} playbackTime={player.clip.end ? player.clip.position : undefined}
+              onNote={at => { setTarget({ at }); setTab('Notes'); }}
               onStar={star => connection.current?.postMessage({meeting: state?.meeting, star})} />
             <InterruptionMarker notes={state?.notes} onSeek={player.seek} />
           </div>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useRef, useReducer, startTransition, useEffect, useState, memo, type ReactNode, type RefCallback, type RefObject } from "react";
-import { Play, Star } from "lucide-react";
+import { Play, Star, NotebookPen } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useAutoScroll } from "@/hooks/useAutoScroll";
 import { ConfidenceIndicator } from "./ConfidenceIndicator";
@@ -17,6 +17,7 @@ export interface VirtualizedTranscriptViewProps {
     playbackTime?: number;
     onSeek?: (time: number) => void;
     onStar?: (id: string) => void;
+    onNote?: (time: number) => void;
     highlight?: CallHighlight | null;
     onOpenHighlight?: () => void;
     onRenameSpeaker?: (label: string, trigger: HTMLButtonElement) => void;
@@ -80,7 +81,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
     showConfidence,
     speakerLabel,
     speakerIdentity,
-    starred, playing, onSeek, onStar,
+    starred, playing, onSeek, onStar, onNote,
     highlight,
     onOpenHighlight,
     onRenameSpeaker,
@@ -97,6 +98,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
     playing: boolean;
     onSeek?: (time: number) => void;
     onStar?: (id: string) => void;
+    onNote?: (time: number) => void;
     speakerIdentity?: string;
     highlight?: CallHighlight | null;
     onOpenHighlight?: () => void;
@@ -124,6 +126,9 @@ const TranscriptSegment = memo(function TranscriptSegment({
     const star = onStar && <button type="button" aria-label={(starred ? 'Unstar' : 'Star') + ' line at ' + time}
         aria-pressed={!!starred} className="ml-auto shrink-0 rounded p-1 text-muted-foreground hover:bg-muted aria-pressed:text-amber-600"
         onClick={() => onStar(id)}><Star size={16} fill={starred ? 'currentColor' : 'none'} /></button>;
+    const annotate = onNote && <button type="button" aria-label={'Add note at ' + time}
+        className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted"
+        onClick={() => onNote(timestamp)}><NotebookPen size={16} /></button>;
     if (workspace) return (
         <article id={`segment-${id}`} className="bearings-live-turn" aria-current={playing ? "time" : undefined} data-highlighted={Boolean(highlight)}>
             <div className="flex items-center gap-2 text-xs">
@@ -133,7 +138,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
                         {speakerLabel}
                     </button>
                 ) : <strong className="bearings-speaker" data-speaker-tone={speakerTone}>{speakerLabel || 'Speaker'}</strong>}
-                {clock}{star}
+                {clock}{star}{annotate}
             </div>
             <p className="mt-1 leading-relaxed">
                 {highlight ? <>
@@ -170,7 +175,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
                         <p className="bearings-saved-transcript-text text-foreground">{displayText}</p>
                     )}
                 </div>
-                {star}
+                {star}{annotate}
             </div>
             {highlight && inlineReplyRef && <div className="mt-2 empty:hidden" ref={inlineReplyRef} />}
         </div>
@@ -178,7 +183,7 @@ const TranscriptSegment = memo(function TranscriptSegment({
 });
 
 export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps> = ({
-    segments, playbackTime, onSeek, onStar,
+    segments, playbackTime, onSeek, onStar, onNote,
     highlight,
     onOpenHighlight,
     onRenameSpeaker,
@@ -373,6 +378,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         playing={segment.id === currentId}
                                         onSeek={segment.untimed ? undefined : onSeek}
                                         onStar={segment.partial ? undefined : onStar}
+                                        onNote={segment.untimed || segment.partial ? undefined : onNote}
                                         id={segment.id}
                                         timestamp={segment.timestamp}
                                         text={segment.text}
@@ -437,6 +443,7 @@ export const VirtualizedTranscriptView: React.FC<VirtualizedTranscriptViewProps>
                                         playing={segment.id === currentId}
                                         onSeek={segment.untimed ? undefined : onSeek}
                                         onStar={segment.partial ? undefined : onStar}
+                                        onNote={segment.untimed || segment.partial ? undefined : onNote}
                                         id={segment.id}
                                         timestamp={segment.timestamp}
                                         text={segment.text}

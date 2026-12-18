@@ -1,6 +1,10 @@
 "use client";
 import { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { changeNotes, isPersonal } from '@/lib/personal-notes';
+import { PersonalNotes } from '@/components/PersonalNotes';
+import { ObsidianExport } from '@/components/MeetingDetails/ObsidianExport';
 import { motion } from 'framer-motion';
 import { MeetingSummary, SummaryProcessResponse } from '@/types';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
@@ -145,6 +149,26 @@ export default function PageContent({
   const meetingId = meeting.id as string;
   const player = useTranscriptPlayback({meetingId: meeting.folder_path ? meetingId : undefined});
   const seek = player.clip.end ? player.seek : undefined;
+  const [noteTarget, setNoteTarget] = useState<{ at: number }>();
+  const notesPanel = useRef<HTMLDetailsElement>(null);
+  const generated = useMemo(() => liveNotes.filter(note => !isPersonal(note)), [liveNotes]);
+  const params = useSearchParams();
+  const linkedMs = params.get('id') === meetingId ? params.get('ms') : null;
+  const linkedAt = linkedMs && /^\d{1,8}$/.test(linkedMs) && Number(linkedMs) <= 86400000 ? Number(linkedMs) / 1000 : undefined;
+  const cueKey = linkedAt === undefined ? undefined : JSON.stringify([meetingId, linkedAt, params.get('cue')]);
+  const lastCue = useRef<string>();
+
+  useEffect(() => {
+    if (!cueKey) { lastCue.current = undefined; return; }
+    manuallySelectedTabMeetingIdsRef.current.add(meetingId);
+    setActiveTab('transcript');
+  }, [cueKey, meetingId]);
+
+  useEffect(() => {
+    if (!cueKey || lastCue.current === cueKey || linkedAt === undefined || player.pending || player.clip.end <= 0) return;
+    if (player.cue(linkedAt)) lastCue.current = cueKey;
+  }, [cueKey, linkedAt, player.pending, player.clip.end, player.cue]);
+
   const [notesReady, setNotesReady] = useState<string>();
   const savingNotes = useRef(false);
   const stars = useMemo(() => {
@@ -164,12 +188,16 @@ export default function PageContent({
     const existing = stars.get(id);
     const updated: CallNote[] = existing ? liveNotes.filter(n => n.kind !== 'Starred line' || n.key !== existing)
       : [...liveNotes, {key: id, kind: 'Starred line', text: turn.text, at: turn.untimed ? undefined : turn.timestamp}];
+    try { await storeNotes(updated); }
+    catch { toast.error('Could not save this star.'); }
+  }
+  async function storeNotes(updated: CallNote[]) {
+    if (savingNotes.current || notesReady !== meetingId) throw new Error('Wait for the previous save and try again.');
     try {
       savingNotes.current = true;
       await invoke('call_helper_save_notes', {meetingId, notes: updated});
       if (currentMeeting.current === meetingId) setLiveNotes(updated);
-    } catch { toast.error('Could not save this star.'); }
-    finally { savingNotes.current = false; }
+    } finally { savingNotes.current = false; }
   }
   const currentMeeting = useRef(meetingId);
   currentMeeting.current = meetingId;
@@ -179,7 +207,7 @@ export default function PageContent({
     setNotesReady(undefined);
     readLiveCallNotes(meetingId).then(notes => {
       if (current) {setLiveNotes(notes); setNotesReady(meetingId);}
-    }).catch(() => {});
+    }).catch(() => { if (current) toast.error('Could not load session notes.'); });
     return () => { current = false; };
   }, [meetingId]);
 
@@ -235,6 +263,9 @@ export default function PageContent({
     >
       <header className="bearings-workspace-title bearings-saved-header">
         <h1>{meetingData.meetingTitle}</h1>
+        {notesReady === meetingId && <ObsidianExport id={meetingId} title={meetingData.meetingTitle}
+          createdAt={meeting.created_at} notes={liveNotes} summary={meetingData.aiSummary}
+          getMarkdown={() => meetingData.blockNoteSummaryRef.current?.getMarkdown()} />}
         <Link href="/?view=library" className="bearings-chrome-button">Back to library</Link>
       </header>
       <div className="flex flex-1 min-w-0 overflow-hidden">
@@ -246,14 +277,22 @@ export default function PageContent({
           }}
           transcript={
             <div className="flex h-full min-h-0 flex-col">
-              {liveNotes.length > 0 && <details className="shrink-0 border-b px-4 py-2 text-sm">
-                <summary className="cursor-pointer font-semibold">Call notes</summary>
-                <div className="mt-2 max-h-48 overflow-auto"><LiveCallNotes notes={liveNotes} onSeek={seek} /></div>
+              {notesReady === meetingId && <details ref={notesPanel} className="shrink-0 border-b px-4 py-2 text-sm">
+                <summary className="cursor-pointer font-semibold">Notes ({liveNotes.length})</summary>
+                <div className="mt-2 max-h-[36vh] space-y-4 overflow-auto">
+                  <PersonalNotes notes={liveNotes} position={player.clip.position} target={noteTarget}
+                    change={change => storeNotes(changeNotes(liveNotes, change))} onSeek={seek} />
+                  {generated.length > 0 && <LiveCallNotes notes={generated} onSeek={seek} />}
+                </div>
               </details>}
               <div className="min-h-0 flex-1">
                 <TranscriptPanel
+                  onNote={notesReady === meetingId ? at => {
+                    if (notesPanel.current) notesPanel.current.open = true;
+                    setNoteTarget({ at });
+                  } : undefined}
                   onSeek={seek} stars={starIds} onStar={notesReady === meetingId ? toggleStar : undefined}
-                  playbackTime={seek && (player.clip.playing || player.clip.position > 0) ? player.clip.position : undefined}
+                  playbackTime={seek && (player.clip.playing || player.clip.position > 0 || linkedAt !== undefined) ? player.clip.position : linkedAt}
                   transcripts={meetingData.transcripts}
                   customPrompt={customPrompt}
                   onPromptChange={setCustomPrompt}

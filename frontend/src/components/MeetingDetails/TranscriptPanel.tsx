@@ -12,6 +12,7 @@ import { useMemo } from 'react';
 interface TranscriptPanelProps {
   playbackTime?: number;
   onSeek?: (at: number) => void;
+  onNote?: (at: number) => void;
   onStar?: (id: string) => void;
   stars?: Set<string>;
   transcripts: Transcript[];
@@ -38,7 +39,7 @@ interface TranscriptPanelProps {
 }
 
 export function TranscriptPanel({
-  playbackTime, onSeek, onStar, stars,
+  playbackTime, onSeek, onStar, onNote, stars,
   transcripts,
   customPrompt,
   onPromptChange,
@@ -97,7 +98,7 @@ export function TranscriptPanel({
       <div className="flex-1 overflow-hidden pb-4">
         <VirtualizedTranscriptView
           segments={convertedSegments}
-          playbackTime={playbackTime} onSeek={onSeek} onStar={onStar}
+          playbackTime={playbackTime} onSeek={onSeek} onStar={onStar} onNote={onNote}
           onRenameSpeaker={meetingId ? speakers.open : undefined}
           isRecording={isRecording}
           isPaused={false}

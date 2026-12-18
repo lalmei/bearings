@@ -45,6 +45,7 @@ pub mod database;
 pub mod doodle;
 pub mod notifications;
 mod meeting_prompts;
+mod obsidian;
 pub mod ollama;
 pub mod onboarding;
 pub mod openai;
@@ -827,6 +828,8 @@ pub fn run() {
             database::planned_sessions::list_planned_sessions,
             meeting_prompts::upcoming_calendar_events,
             meeting_prompts::detected_meeting_apps,
+            obsidian::export_obsidian_note,
+            obsidian::take_obsidian_link,
             database::planned_sessions::create_planned_session,
             api::api_search_transcripts,
             api::api_get_profile,
@@ -975,6 +978,8 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|_app_handle, event| {
             match event {
+                #[cfg(target_os = "macos")]
+                tauri::RunEvent::Opened { urls } => obsidian::open_links(_app_handle, urls),
                 #[cfg(target_os = "macos")]
                 tauri::RunEvent::Reopen { .. } => {
                     tray::focus_main_window(_app_handle);
