@@ -50,13 +50,13 @@ export function VocabularyEditor({ value, send, close }: {
   return <section className="space-y-3 text-sm" aria-label="Custom vocabulary">
     {close && <div className="flex items-center justify-between"><h2 className="flex gap-2 items-center font-semibold"><BookOpen size={17} />Vocabulary</h2>
       <Button size="icon" variant="ghost" aria-label="Close vocabulary" onClick={close}><X /></Button></div>}
-    <p>Help Whisper spell names and specialized terms in the final transcript.</p>
+    <p>Help Parakeet and Whisper spell names and specialized terms in live captions and the final transcript.</p>
     {(value.meeting || value.projectId) && <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-1">
       {(['personal','project','session'] as const).filter(s => s !== 'session' || value.meeting).map(s => <Button key={s} variant="ghost" size="sm"
         className="flex-1 capitalize aria-pressed:bg-background aria-pressed:text-primary" aria-pressed={scope === s}
         onClick={() => {setScope(s); setDraft(''); setError('');}}>{s}</Button>)}
     </div>}
-    <p className="break-words">{scope === 'personal' ? 'For every session on this device.' : scope === 'session' ? 'Only for this session.'
+    <p className="break-words">{scope === 'personal' ? 'For every session on this device.' : scope === 'session' ? 'Only for this session. Changes apply to upcoming captions.'
       : value.projectId ? 'For sessions linked to ' + value.projectName + '.' : 'Link a project folder or a Codex project in Linked materials first.'}</p>
     {(scope !== 'project' || value.projectId) && <>
       <form className="flex gap-2" onSubmit={event => {event.preventDefault(); update(draft);}}>
@@ -73,7 +73,7 @@ export function VocabularyEditor({ value, send, close }: {
       <div className="flex flex-wrap gap-1">{suggestions.map(t => <Button key={t} size="sm" variant="outline"
         className="h-auto max-w-full whitespace-normal break-all" onClick={() => update(t)}><Plus size={14} />{t}</Button>)}</div></>}
     <p className="flex items-center gap-2 border-t pt-3 text-xs" role="status"><LockKeyhole size={14} />{terms.length} of {all.size} terms active · On this device</p>
-    {terms.length < all.size && <p>Whisper’s prompt is full. Session terms take priority, then project and personal terms.</p>}
+    {terms.length < all.size && <p>The active vocabulary is full. Session terms take priority, then project and personal terms.</p>}
   </section>;
 }
 

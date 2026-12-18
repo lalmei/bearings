@@ -541,6 +541,12 @@ impl ParakeetEngine {
 
     /// Transcribe audio samples using the loaded Parakeet model
     pub async fn transcribe_audio(&self, audio_data: Vec<f32>) -> Result<String> {
+        self.transcribe_with_vocabulary(audio_data, &[]).await
+    }
+
+    pub(crate) async fn transcribe_with_vocabulary(
+        &self, audio_data: Vec<f32>, terms: &[String],
+    ) -> Result<String> {
         let mut model_guard = self.current_model.write().await;
         let model = model_guard
             .as_mut()
@@ -548,7 +554,7 @@ impl ParakeetEngine {
 
 
         let result = model
-            .transcribe_samples(audio_data)
+            .transcribe_with_vocabulary(audio_data, terms)
             .map_err(|e| anyhow!("Parakeet transcription failed: {}", e))?;
 
 

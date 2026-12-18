@@ -441,7 +441,7 @@ async fn prepare_audio_for_recording(
 
 /// Start recording with default devices
 pub async fn start_recording<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
-    start_recording_with_meeting_name(app, None, None).await
+    start_recording_with_meeting_name(app, None, None, None).await
 }
 
 /// Start recording with default devices and optional meeting name
@@ -449,6 +449,7 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
     app: AppHandle<R>,
     meeting_name: Option<String>,
     planned_session_id: Option<String>,
+    vocabulary: Option<Vec<String>>,
 ) -> Result<(), String> {
     info!(
         "Starting recording with default devices; meeting_name_configured={}",
@@ -598,6 +599,8 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
     let device_event_receiver = manager.take_device_event_receiver();
     let session = manager.get_state().clone();
     session.monitor_inputs();
+    session.vocabulary.update(vocabulary.unwrap_or_default());
+    let live_terms = session.vocabulary.subscribe();
     let recording_id = manager.recording_id();
 
     // Store the manager globally to keep it alive
@@ -617,7 +620,7 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
     drop(engine_lifecycle_guard);
 
     // Start optimized parallel transcription task and store handle
-    let task_handle = transcription::start_transcription_task(app.clone(), recording_id, transcription_receiver);
+    let task_handle = transcription::start_transcription_task(app.clone(), recording_id, transcription_receiver, live_terms);
     {
         let mut global_task = TRANSCRIPTION_TASK.lock().unwrap();
         *global_task = Some(task_handle);
@@ -681,7 +684,7 @@ pub async fn start_recording_with_devices<R: Runtime>(
     mic_device_name: Option<String>,
     system_device_name: Option<String>,
 ) -> Result<(), String> {
-    start_recording_with_devices_and_meeting(app, mic_device_name, system_device_name, None, None).await
+    start_recording_with_devices_and_meeting(app, mic_device_name, system_device_name, None, None, None).await
 }
 
 /// Start recording with specific devices and optional meeting name
@@ -691,6 +694,7 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     system_device_name: Option<String>,
     meeting_name: Option<String>,
     planned_session_id: Option<String>,
+    vocabulary: Option<Vec<String>>,
 ) -> Result<(), String> {
     info!(
         "Starting recording with specific devices; microphone_configured={}, system_audio_configured={}, meeting_name_configured={}",
@@ -828,6 +832,8 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     let device_event_receiver = manager.take_device_event_receiver();
     let session = manager.get_state().clone();
     session.monitor_inputs();
+    session.vocabulary.update(vocabulary.unwrap_or_default());
+    let live_terms = session.vocabulary.subscribe();
     let recording_id = manager.recording_id();
 
     // Store the manager globally to keep it alive
@@ -847,7 +853,7 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     drop(engine_lifecycle_guard);
 
     // Start optimized parallel transcription task and store handle
-    let task_handle = transcription::start_transcription_task(app.clone(), recording_id, transcription_receiver);
+    let task_handle = transcription::start_transcription_task(app.clone(), recording_id, transcription_receiver, live_terms);
     {
         let mut global_task = TRANSCRIPTION_TASK.lock().unwrap();
         *global_task = Some(task_handle);
@@ -1345,6 +1351,12 @@ pub(super) fn live_session(recording_id: uuid::Uuid) -> Result<Arc<super::Record
         .filter(|manager| recording_live() && manager.recording_id() == recording_id)
         .map(|manager| manager.get_state().clone())
         .ok_or_else(|| "This recording has ended.".into())
+}
+
+#[tauri::command]
+pub fn update_live_vocabulary(recording_id: uuid::Uuid, vocabulary: Vec<String>) -> Result<(), String> {
+    live_session(recording_id)?.vocabulary.update(vocabulary);
+    Ok(())
 }
 
 #[tauri::command]

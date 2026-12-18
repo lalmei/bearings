@@ -268,6 +268,7 @@ async fn start_recording<R: Runtime>(
     mic_device_name: Option<String>,
     system_device_name: Option<String>,
     meeting_name: Option<String>,
+    vocabulary: Option<Vec<String>>,
 ) -> Result<(), String> {
     log_info!(
         "Recording start requested; microphone_configured={}, system_audio_configured={}, meeting_name_configured={}",
@@ -287,6 +288,7 @@ async fn start_recording<R: Runtime>(
         system_device_name,
         meeting_name.clone(),
         None,
+        vocabulary,
     )
     .await
     {
@@ -475,8 +477,9 @@ async fn start_recording_with_devices<R: Runtime>(
     app: AppHandle<R>,
     mic_device_name: Option<String>,
     system_device_name: Option<String>,
+    vocabulary: Option<Vec<String>>,
 ) -> Result<(), String> {
-    start_recording_with_devices_and_meeting(app, mic_device_name, system_device_name, None, None).await
+    start_recording_with_devices_and_meeting(app, mic_device_name, system_device_name, None, None, vocabulary).await
 }
 
 #[tauri::command]
@@ -486,6 +489,7 @@ async fn start_recording_with_devices_and_meeting<R: Runtime>(
     system_device_name: Option<String>,
     meeting_name: Option<String>,
     planned_session_id: Option<String>,
+    vocabulary: Option<Vec<String>>,
 ) -> Result<(), String> {
     log_info!(
         "Recording start requested; microphone_configured={}, system_audio_configured={}, meeting_name_configured={}",
@@ -496,7 +500,7 @@ async fn start_recording_with_devices_and_meeting<R: Runtime>(
     let meeting_name_for_notification = meeting_name.clone();
     let recording_result = if mic_device_name.is_none() && system_device_name.is_none() {
         audio::recording_commands::start_recording_with_meeting_name(
-            app.clone(), meeting_name, planned_session_id,
+            app.clone(), meeting_name, planned_session_id, vocabulary,
         )
         .await
     } else {
@@ -506,6 +510,7 @@ async fn start_recording_with_devices_and_meeting<R: Runtime>(
             system_device_name,
             meeting_name,
             planned_session_id,
+            vocabulary,
         )
         .await
     };
@@ -879,6 +884,7 @@ pub fn run() {
             audio::playback::live_replay,
             audio::playback::stop_live_replay,
             audio::recording_commands::retry_audio_input,
+            audio::recording_commands::update_live_vocabulary,
             summary::summary_engine::commands::builtin_ai_get_recommended_model,
             openrouter::get_openrouter_models,
             audio::recording_preferences::get_recording_preferences,

@@ -29,7 +29,7 @@ fn should_emit_transcript(text: &str) -> bool {
     !text.trim().is_empty()
 }
 
-fn should_log_transcript_snippet(accepted_count: u64) -> bool {
+fn should_log_transcript_stats(accepted_count: u64) -> bool {
     accepted_count <= 5 || accepted_count % 25 == 0
 }
 
@@ -184,6 +184,7 @@ pub fn start_transcription_task<R: Runtime>(
     app: AppHandle<R>,
     recording_id: uuid::Uuid,
     transcription_receiver: tokio::sync::mpsc::UnboundedReceiver<AudioChunk>,
+    vocabulary: tokio::sync::watch::Receiver<Arc<super::vocabulary::Vocabulary>>,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         info!("Starting transcription worker task");
@@ -216,6 +217,7 @@ pub fn start_transcription_task<R: Runtime>(
                 TranscriptionEngine::Provider(p) => TranscriptionEngine::Provider(p.clone()),
             };
             let app_clone = app.clone();
+            let live_terms = vocabulary.clone();
             let work_receiver_clone = work_receiver.clone();
             let chunks_completed_clone = chunks_completed.clone();
             let chunks_queued_clone = chunks_queued.clone();
@@ -242,7 +244,9 @@ pub fn start_transcription_task<R: Runtime>(
                     if !engine_clone.is_model_loaded().await {
                         stats.record_failure(WorkerFailureCategory::ModelNotLoaded);
                     } else {
-                        match transcribe_chunk_with_provider(&engine_clone, chunk, &app_clone).await {
+                        // Drop the watch guard before inference. Edits never wait for the model.
+                        let terms = live_terms.borrow().clone();
+                        match transcribe_chunk_with_provider(&engine_clone, chunk, &app_clone, &terms).await {
                             Ok((transcript, confidence_opt, is_partial)) => {
                                 if let Some(confidence) = confidence_opt {
                                     stats.confidence_total += confidence as f64;
@@ -289,11 +293,11 @@ pub fn start_transcription_task<R: Runtime>(
                                     if app_clone.emit("transcript-update", &update).is_ok() {
                                         stats.emitted += 1;
                                         #[cfg(debug_assertions)]
-                                        if should_log_transcript_snippet(stats.emitted) {
+                                        if should_log_transcript_stats(stats.emitted) {
                                             debug!(
-                                                "accepted transcript result #{}: {}",
+                                                "accepted transcript result #{} ({} bytes)",
                                                 stats.emitted,
-                                                crate::utils::log_snippet(&update.text, 200)
+                                                update.text.len()
                                             );
                                         }
                                     } else {
@@ -410,6 +414,7 @@ async fn transcribe_chunk_with_provider<R: Runtime>(
     engine: &TranscriptionEngine,
     chunk: AudioChunk,
     app: &AppHandle<R>,
+    vocabulary: &super::vocabulary::Vocabulary,
 ) -> std::result::Result<(String, Option<f32>, bool), TranscriptionError> {
     let speech_samples = if chunk.sample_rate != 16000 {
         crate::audio::audio_processing::resample_audio(&chunk.data, chunk.sample_rate, 16000)
@@ -424,70 +429,46 @@ async fn transcribe_chunk_with_provider<R: Runtime>(
         });
     }
 
+    let result = transcribe_live_samples(engine, speech_samples, vocabulary).await;
+    if let Err(error) = &result {
+        let _ = app.emit(
+            "transcription-error",
+            &serde_json::json!({
+                "error": error.to_string(),
+                "userMessage": format!("Transcription failed: {}", error),
+                "actionable": false,
+                "phase": "active"
+            }),
+        );
+    }
+    result
+}
+
+async fn transcribe_live_samples(
+    engine: &TranscriptionEngine,
+    samples: Vec<f32>,
+    vocabulary: &super::vocabulary::Vocabulary,
+) -> std::result::Result<(String, Option<f32>, bool), TranscriptionError> {
     match engine {
-        TranscriptionEngine::Whisper(whisper_engine) => {
+        TranscriptionEngine::Whisper(whisper) => {
             let language = crate::get_language_preference_internal();
-            match whisper_engine
-                .transcribe_audio_with_confidence(speech_samples, language)
+            let (text, confidence, partial) = whisper
+                .transcribe_with_vocabulary(samples, language, &vocabulary.prompt)
                 .await
-            {
-                Ok((text, confidence, is_partial)) => {
-                    Ok((text.trim().to_string(), Some(confidence), is_partial))
-                }
-                Err(error) => {
-                    let transcription_error = TranscriptionError::EngineFailed(error.to_string());
-                    let _ = app.emit(
-                        "transcription-error",
-                        &serde_json::json!({
-                            "error": transcription_error.to_string(),
-                            "userMessage": format!("Transcription failed: {}", transcription_error),
-                            "actionable": false,
-                            "phase": "active"
-                        }),
-                    );
-                    Err(transcription_error)
-                }
-            }
+                .map_err(|error| TranscriptionError::EngineFailed(error.to_string()))?;
+            Ok((vocabulary.spell(text.trim().to_owned()), Some(confidence), partial))
         }
-        TranscriptionEngine::Parakeet(parakeet_engine) => {
-            match parakeet_engine.transcribe_audio(speech_samples).await {
-                Ok(text) => Ok((text.trim().to_string(), None, false)),
-                Err(error) => {
-                    let transcription_error = TranscriptionError::EngineFailed(error.to_string());
-                    let _ = app.emit(
-                        "transcription-error",
-                        &serde_json::json!({
-                            "error": transcription_error.to_string(),
-                            "userMessage": format!("Transcription failed: {}", transcription_error),
-                            "actionable": false,
-                            "phase": "active"
-                        }),
-                    );
-                    Err(transcription_error)
-                }
-            }
+        TranscriptionEngine::Parakeet(parakeet) => {
+            let text = parakeet
+                .transcribe_with_vocabulary(samples, &vocabulary.terms)
+                .await
+                .map_err(|error| TranscriptionError::EngineFailed(error.to_string()))?;
+            Ok((vocabulary.spell(text.trim().to_owned()), None, false))
         }
         TranscriptionEngine::Provider(provider) => {
             let language = crate::get_language_preference_internal();
-            match provider.transcribe(speech_samples, language).await {
-                Ok(result) => Ok((
-                    result.text.trim().to_string(),
-                    result.confidence,
-                    result.is_partial,
-                )),
-                Err(error) => {
-                    let _ = app.emit(
-                        "transcription-error",
-                        &serde_json::json!({
-                            "error": error.to_string(),
-                            "userMessage": format!("Transcription failed: {}", error),
-                            "actionable": false,
-                            "phase": "active"
-                        }),
-                    );
-                    Err(error)
-                }
-            }
+            let result = provider.transcribe(samples, language).await?;
+            Ok((result.text.trim().to_string(), result.confidence, result.is_partial))
         }
     }
 }
@@ -534,10 +515,10 @@ fn format_recording_time(seconds: f64) -> String {
         #[test]
         fn logging_worker_sampling_and_diagnostics_are_bounded() {
             for accepted_count in [1, 2, 3, 4, 5, 25, 50] {
-                assert!(should_log_transcript_snippet(accepted_count));
+                assert!(should_log_transcript_stats(accepted_count));
             }
             for accepted_count in [6, 24, 26, 49] {
-                assert!(!should_log_transcript_snippet(accepted_count));
+                assert!(!should_log_transcript_stats(accepted_count));
             }
 
             let mut stats = WorkerLogStats::default();
@@ -565,3 +546,6 @@ fn format_recording_time(seconds: f64) -> String {
             assert_eq!(stats.transcript_update_emit_failures, 0);
         }
     }
+
+#[cfg(test)]
+mod vocabulary_benchmark;

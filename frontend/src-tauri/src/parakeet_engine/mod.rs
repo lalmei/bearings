@@ -18,6 +18,7 @@
 //! - `commands`: Tauri command interface for frontend integration
 
 pub mod parakeet_engine;
+mod bias;
 pub mod model;
 pub mod commands;
 

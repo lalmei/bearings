@@ -5,6 +5,7 @@
  * Pure 1-to-1 wrapper - no error handling changes, exact same behavior as direct invoke/listen calls.
  */
 
+import { startingVocabulary } from '@/lib/vocabulary';
 import { invoke } from '@tauri-apps/api/core';
 import { listen, UnlistenFn } from '@tauri-apps/api/event';
 
@@ -95,7 +96,7 @@ export class RecordingService {
    * @returns Promise<void>
    */
   async startRecording(): Promise<void> {
-    return withStartTimeout(invoke('start_recording'));
+    return withStartTimeout(invoke('start_recording', { vocabulary: startingVocabulary() }));
   }
 
   /**
@@ -116,6 +117,7 @@ export class RecordingService {
       systemDeviceName,
       meetingName,
       plannedSessionId,
+      vocabulary: startingVocabulary(),
     }));
   }
 

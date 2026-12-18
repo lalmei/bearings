@@ -60,6 +60,24 @@ export function loadVocabulary(meeting?: string, projectId?: string, projectName
   };
 }
 
+// A linked project can be picked before the recording has an ID. Keep this
+// selection in the main window only and release it when Call Helper unmounts.
+let preparedProject: string | undefined;
+
+export function prepareVocabulary(projectId?: string) {
+  preparedProject = projectId;
+  return () => { preparedProject = undefined; };
+}
+
+export function startingVocabulary(): string[] {
+  try {
+    return effectiveTerms(loadVocabulary(undefined, preparedProject));
+  } catch {
+    // A storage failure must not prevent recording.
+    return [];
+  }
+}
+
 export function linkVocabulary(meeting: string, projectId?: string) {
   if (projectId) sessionStorage.setItem(projectKey(meeting), projectId);
   else sessionStorage.removeItem(projectKey(meeting));

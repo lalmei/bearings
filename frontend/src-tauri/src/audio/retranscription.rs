@@ -1,5 +1,6 @@
 // Retranscription module - allows re-processing stored audio with different settings
 
+use super::transcription::vocabulary::Vocabulary;
 use crate::audio::decoder::decode_audio_file;
 use crate::audio::vad::get_speech_chunks_with_progress;
 use super::common::{create_transcript_segments, split_segment_at_silence, write_transcripts_json};
@@ -39,7 +40,7 @@ type Snapshot = Vec<(String, String, Option<String>)>;
 
 enum Pass {
     Manual,
-    Automatic(Snapshot, String),
+    Automatic(Snapshot, Vocabulary),
 }
 
 // Check under the same lock both start commands use, but never hold it during
@@ -249,12 +250,12 @@ async fn run_retranscription<R: Runtime>(
     let app_state = app.try_state::<AppState>().ok_or_else(|| anyhow!("App state not available"))?;
     let pool = app_state.db_manager.pool();
     let automatic = matches!(pass, Pass::Automatic(..));
-    let (original, prompt): (Snapshot, String) = match pass {
-        Pass::Automatic(original, prompt) => {
+    let (original, vocabulary): (Snapshot, Vocabulary) = match pass {
+        Pass::Automatic(original, vocabulary) => {
             wait_for_idle(job, None).await?;
-            (original, prompt)
+            (original, vocabulary)
         }
-        Pass::Manual => (sqlx::query_as(SNAPSHOT).bind(&meeting_id).fetch_all(pool).await?, String::new()),
+        Pass::Manual => (sqlx::query_as(SNAPSHOT).bind(&meeting_id).fetch_all(pool).await?, Vocabulary::default()),
     };
 
     // Determine which provider to use (default to whisper)
@@ -462,7 +463,10 @@ async fn run_retranscription<R: Runtime>(
         let (text, conf) = if automatic {
             let engine = whisper_engine.as_ref().unwrap();
             let model = model.as_deref().ok_or_else(|| anyhow!("Missing final pass model"))?;
-            transcribe_final_segment(job, engine, model, segment.samples, language.clone(), prompt.clone()).await?
+            let (text, confidence) = transcribe_final_segment(
+                job, engine, model, segment.samples, language.clone(), vocabulary.prompt.clone(),
+            ).await?;
+            (vocabulary.spell(text), confidence)
         } else if use_parakeet {
             let engine = parakeet_engine.as_ref().unwrap();
             let text = engine
@@ -920,51 +924,6 @@ pub async fn start_retranscription_command<R: Runtime>(
     })
 }
 
-// Keep the prompt small even when invoked outside the vocabulary editor.
-fn vocabulary_prompt(words: Vec<String>) -> String {
-    let mut seen = std::collections::HashSet::new();
-    let mut terms = Vec::new();
-    let mut bytes = 0;
-    for word in words {
-        let word = word.trim();
-        if word.is_empty()
-            || word.chars().any(char::is_control)
-            || word.chars().count() > 50
-            || !seen.insert(word.to_lowercase())
-        {
-            continue;
-        }
-        bytes += word.len() + if terms.is_empty() { 0 } else { 2 };
-        if bytes > 384 || terms.len() == 40 {
-            break;
-        }
-        terms.push(word.to_owned());
-    }
-    terms.join(", ")
-}
-
-#[test]
-fn vocabulary_is_bounded_and_preserves_spelling() {
-    assert_eq!(
-        vocabulary_prompt(vec![
-            "  Såra ".into(),
-            "SÅRA".into(),
-            "a\0b".into(),
-            "Jon".into()
-        ]),
-        "Såra, Jon"
-    );
-    assert!(
-        vocabulary_prompt(
-            (0..100)
-                .map(|i| format!("Test phrase number {i}"))
-                .collect()
-        )
-        .len()
-            <= 384
-    );
-}
-
 /// Call Helper uses a fixed local batch engine and waits for the result, so its UI
 /// can distinguish a finished pass from a job that was merely accepted.
 #[tauri::command]
@@ -992,7 +951,7 @@ pub async fn call_helper_finalize<R: Runtime>(
     let _guard = queue_final_pass().await;
     start_retranscription(
         job,
-        Pass::Automatic(original, vocabulary_prompt(vocabulary.unwrap_or_default())), app, meeting_id, meeting_folder_path,
+        Pass::Automatic(original, Vocabulary::new(vocabulary.unwrap_or_default())), app, meeting_id, meeting_folder_path,
         Some("auto".into()), Some(model), Some("whisper".into()),
     )
         .await.map_err(|_| "Final pass could not complete. The saved transcript was kept.".into())

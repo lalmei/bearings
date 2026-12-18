@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { createPortal } from 'react-dom';
 import { invoke } from '@tauri-apps/api/core';
 import { useVocabulary, VocabularyEditor } from '@/components/Vocabulary';
+import { useLiveVocabulary } from '@/hooks/useLiveVocabulary';
 import { editVocabulary, linkVocabulary, suggestTerms } from '@/lib/vocabulary';
 import { toast } from 'sonner';
 import { Pin } from 'lucide-react';
@@ -71,6 +72,8 @@ export function CallHelper({
     try { linkVocabulary(currentMeetingId, projectId); }
     catch { toast.error('Could not attach project vocabulary.'); }
   }, [recording, currentMeetingId, projectId]);
+  useLiveVocabulary(recording ? recordingId : undefined, projectId, vocabulary);
+
   const [codexNotice, setCodexNotice] = useState('');
   const codexRequest = useRef<string | null>(null);
   const cancelCodex = useCallback(() => {

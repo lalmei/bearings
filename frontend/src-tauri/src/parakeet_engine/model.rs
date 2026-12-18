@@ -49,6 +49,7 @@ pub struct ParakeetModel {
     encoder: Session,
     decoder_joint: Session,
     preprocessor: Session,
+    token_index: super::bias::TokenIndex,
     vocab: Vec<String>,
     blank_idx: i32,
     vocab_size: usize,
@@ -79,6 +80,7 @@ impl ParakeetModel {
             encoder,
             decoder_joint,
             preprocessor,
+            token_index: super::bias::index(&vocab),
             vocab,
             blank_idx,
             vocab_size,
@@ -321,6 +323,15 @@ impl ParakeetModel {
         waveforms: &ArrayViewD<f32>,
         waveforms_len: &ArrayViewD<i64>,
     ) -> Result<Vec<TimestampedResult>, ParakeetError> {
+        self.recognize_with_vocabulary(waveforms, waveforms_len, &[])
+    }
+
+    fn recognize_with_vocabulary(
+        &mut self,
+        waveforms: &ArrayViewD<f32>,
+        waveforms_len: &ArrayViewD<i64>,
+        terms: &[String],
+    ) -> Result<Vec<TimestampedResult>, ParakeetError> {
         // Preprocess and encode
         let (features, features_lens) = self.preprocess(waveforms, waveforms_len)?;
         let (encoder_out, encoder_out_lens) =
@@ -330,7 +341,7 @@ impl ParakeetModel {
         let mut results = Vec::new();
         for (encodings, &encodings_len) in encoder_out.outer_iter().zip(encoder_out_lens.iter()) {
             let (tokens, timestamps) =
-                self.decode_sequence(&encodings.view(), encodings_len as usize)?;
+                self.decode_sequence(&encodings.view(), encodings_len as usize, terms)?;
             let result = self.decode_tokens(tokens, timestamps);
             results.push(result);
         }
@@ -342,7 +353,9 @@ impl ParakeetModel {
         &mut self,
         encodings: &ArrayViewD<f32>, // [time_steps, 1024]
         encodings_len: usize,
+        terms: &[String],
     ) -> Result<(Vec<i32>, Vec<usize>), ParakeetError> {
+        let mut bias = super::bias::Bias::new(terms, &self.token_index);
         let mut prev_state = self.create_decoder_state()?;
         let mut tokens = Vec::new();
         let mut timestamps = Vec::new();
@@ -382,6 +395,7 @@ impl ParakeetModel {
                 .map(|(idx, _)| idx as i32)
                 .unwrap_or(self.blank_idx);
 
+            let token = bias.choose(vocab_logits, token, self.blank_idx);
             if token != self.blank_idx {
                 prev_state = new_state;
                 tokens.push(token);
@@ -463,6 +477,14 @@ impl ParakeetModel {
         &mut self,
         samples: Vec<f32>,
     ) -> Result<TimestampedResult, ParakeetError> {
+        self.transcribe_with_vocabulary(samples, &[])
+    }
+
+    pub(crate) fn transcribe_with_vocabulary(
+        &mut self,
+        samples: Vec<f32>,
+        terms: &[String],
+    ) -> Result<TimestampedResult, ParakeetError> {
         let batch_size = 1;
         let samples_len = samples.len();
 
@@ -473,7 +495,7 @@ impl ParakeetModel {
         let waveforms_lens = Array1::from_vec(vec![samples_len as i64]).into_dyn();
 
         // Run recognition to get detailed results
-        let results = self.recognize_batch(&waveforms.view(), &waveforms_lens.view())?;
+        let results = self.recognize_with_vocabulary(&waveforms.view(), &waveforms_lens.view(), terms)?;
 
         // Extract the first (and only) result
         let timestamped_result = results.into_iter().next().ok_or_else(|| {
