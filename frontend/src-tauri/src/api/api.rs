@@ -2,12 +2,12 @@ use log::{debug as log_debug, error as log_error, info as log_info, warn as log_
 use crate::utils::url_origin_for_log;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_store::StoreExt;
 
 use crate::{
     database::{
-        models::MeetingModel,
+        models::{MeetingModel, Transcript, TranscriptProvenance},
         repositories::{
             meeting::MeetingsRepository, setting::SettingsRepository,
             transcript::TranscriptsRepository,
@@ -144,6 +144,21 @@ pub struct MeetingTranscript {
     pub duration: Option<f64>,
 }
 
+impl From<Transcript> for MeetingTranscript {
+    fn from(transcript: Transcript) -> Self {
+        Self {
+            id: transcript.id,
+            text: transcript.transcript,
+            speaker_label: transcript.speaker_label,
+            speaker_key: transcript.speaker_key,
+            timestamp: transcript.timestamp,
+            audio_start_time: transcript.audio_start_time,
+            audio_end_time: transcript.audio_end_time,
+            duration: transcript.duration,
+        }
+    }
+}
+
 /// Meeting metadata without transcripts (for pagination)
 #[derive(Debug, Serialize, Deserialize)]
 pub struct MeetingMetadata {
@@ -159,6 +174,7 @@ pub struct MeetingMetadata {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct PaginatedTranscriptsResponse {
     pub transcripts: Vec<MeetingTranscript>,
+    pub transcript_provenance: Option<TranscriptProvenance>,
     pub total_count: i64,
     pub has_more: bool,
 }
@@ -772,7 +788,7 @@ pub async fn api_delete_api_key<R: Runtime>(
 
 #[tauri::command]
 pub async fn api_delete_meeting<R: Runtime>(
-    _app: AppHandle<R>,
+    app: AppHandle<R>,
     state: tauri::State<'_, AppState>,
     meeting_id: String,
     auth_token: Option<String>,
@@ -787,6 +803,9 @@ pub async fn api_delete_meeting<R: Runtime>(
 
     match MeetingsRepository::delete_meeting(pool, &meeting_id).await {
         Ok(true) => {
+            if let Ok(path) = codex_transcript_export_path(&app, &meeting_id) {
+                let _ = tokio::fs::remove_file(path).await;
+            }
             log_info!("Successfully deleted meeting {}", meeting_id);
             Ok(serde_json::json!({
                 "status": "success",
@@ -890,7 +909,7 @@ pub async fn api_get_meeting_transcripts<R: Runtime>(
     let pool = state.db_manager.pool();
 
     match MeetingsRepository::get_meeting_transcripts_paginated(pool, &meeting_id, limit, offset).await {
-        Ok((transcripts, total_count)) => {
+        Ok((transcripts, total_count, transcript_provenance)) => {
             log_info!(
                 "Successfully retrieved {} transcripts for meeting {} (total: {})",
                 transcripts.len(),
@@ -901,22 +920,14 @@ pub async fn api_get_meeting_transcripts<R: Runtime>(
             // Convert Transcript to MeetingTranscript
             let meeting_transcripts = transcripts
                 .into_iter()
-                .map(|t| MeetingTranscript {
-                    id: t.id,
-                    text: t.transcript,
-                    speaker_label: t.speaker_label,
-                    speaker_key: t.speaker_key,
-                    timestamp: t.timestamp,
-                    audio_start_time: t.audio_start_time,
-                    audio_end_time: t.audio_end_time,
-                    duration: t.duration,
-                })
+                .map(MeetingTranscript::from)
                 .collect::<Vec<_>>();
 
             let has_more = (offset + meeting_transcripts.len() as i64) < total_count;
 
             Ok(PaginatedTranscriptsResponse {
                 transcripts: meeting_transcripts,
+                transcript_provenance,
                 total_count,
                 has_more,
             })
@@ -926,6 +937,66 @@ pub async fn api_get_meeting_transcripts<R: Runtime>(
             Err(format!("Failed to retrieve transcripts: {}", e))
         }
     }
+}
+
+fn codex_transcript_export_path<R: Runtime>(
+    app: &AppHandle<R>,
+    meeting_id: &str,
+) -> Result<std::path::PathBuf, String> {
+    use sha2::{Digest, Sha256};
+
+    let directory = app
+        .path()
+        .app_cache_dir()
+        .map_err(|_| "Could not locate the app cache.")?;
+    let id = Sha256::digest(meeting_id.as_bytes());
+    Ok(directory.join("codex-transcripts").join(format!("transcript-{id:x}.json")))
+}
+
+/// Write a complete local snapshot from the same database used by the saved transcript view.
+#[tauri::command]
+pub async fn api_export_codex_transcript<R: Runtime>(
+    app: AppHandle<R>,
+    state: tauri::State<'_, AppState>,
+    meeting_id: String,
+) -> Result<String, String> {
+    let pool = state.db_manager.pool();
+    let (transcripts, _, _) =
+        MeetingsRepository::get_meeting_transcripts_paginated(pool, &meeting_id, i64::MAX, 0)
+            .await
+            .map_err(|_| "Could not read the saved transcript.")?;
+    if !transcripts.iter().any(|turn| !turn.transcript.trim().is_empty()) {
+        return Err("This session has no saved transcript to export.".into());
+    }
+    let transcripts: Vec<_> = transcripts.into_iter().map(MeetingTranscript::from).collect();
+    let path = codex_transcript_export_path(&app, &meeting_id)?;
+    let export_path = path.clone();
+
+    tokio::task::spawn_blocking(move || {
+        let directory = export_path
+            .parent()
+            .ok_or("Could not locate the export directory.")?;
+        std::fs::create_dir_all(directory).map_err(|_| "Could not create the export directory.")?;
+        let mut file = tempfile::NamedTempFile::new_in(directory)
+            .map_err(|_| "Could not create the transcript export.")?;
+        serde_json::to_writer_pretty(file.as_file_mut(), &transcripts)
+            .map_err(|_| "Could not write the transcript export.")?;
+        file.persist(&export_path)
+            .map_err(|_| "Could not save the transcript export.")?;
+        Ok::<_, &str>(())
+    })
+    .await
+    .map_err(|_| "Could not complete the transcript export.")??;
+
+    // A meeting deleted during the export must not leave a new cache file behind.
+    if !matches!(MeetingsRepository::get_meeting_metadata(pool, &meeting_id).await, Ok(Some(_))) {
+        let _ = tokio::fs::remove_file(&path).await;
+        return Err("The saved session is no longer available.".into());
+    }
+
+    path.into_os_string()
+        .into_string()
+        .map_err(|_| "Could not read the transcript export path.".into())
 }
 
 #[tauri::command]
@@ -966,6 +1037,7 @@ pub async fn api_save_transcript<R: Runtime>(
     transcripts: Vec<serde_json::Value>,
     folder_path: Option<String>,
     recording_key: Option<String>,
+    transcript_provenance: Option<TranscriptProvenance>,
     auth_token: Option<String>,
 ) -> Result<serde_json::Value, String> {
     log_info!(
@@ -995,6 +1067,7 @@ pub async fn api_save_transcript<R: Runtime>(
         &transcripts_to_save,
         folder_path,
         recording_key.as_deref(),
+        transcript_provenance.as_ref(),
     )
     .await
     {

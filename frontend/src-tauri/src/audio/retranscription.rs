@@ -12,6 +12,7 @@ use crate::state::AppState;
 use crate::whisper_engine::WhisperEngine;
 use anyhow::{anyhow, Result};
 use log::{debug, error, info, warn};
+use crate::database::models::{TranscriptPass, TranscriptProvenance};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -401,6 +402,25 @@ async fn run_retranscription<R: Runtime>(
         None
     };
 
+    let actual_model = if automatic {
+        model.clone()
+    } else if let Some(engine) = &parakeet_engine {
+        engine.get_current_model().await
+    } else if let Some(engine) = &whisper_engine {
+        engine.get_current_model().await
+    } else {
+        None
+    };
+    let provenance = actual_model.map(|model| TranscriptProvenance {
+        provider: if use_parakeet {
+            "Parakeet"
+        } else {
+            "Whisper"
+        }.into(),
+        model,
+        pass: if automatic { TranscriptPass::Final } else { TranscriptPass::Manual },
+    });
+
     // Split very long segments at silence boundaries for better transcription quality.
     // Hard cuts at arbitrary sample positions lose words at boundaries. Instead, scan
     // for the lowest-energy window near the target split point and cut there.
@@ -558,6 +578,11 @@ async fn run_retranscription<R: Runtime>(
     }
 
     speaker_tracks.restore(&mut tx, &meeting_id).await?;
+    sqlx::query("UPDATE meetings SET transcript_provenance = ? WHERE id = ?")
+        .bind(provenance.map(sqlx::types::Json))
+        .bind(&meeting_id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await
         .map_err(|e| anyhow!("Failed to commit transaction: {}", e))?;
 

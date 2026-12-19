@@ -1,5 +1,5 @@
 use crate::api::{MeetingDetails, MeetingTranscript};
-use crate::database::models::{MeetingModel, Transcript};
+use crate::database::models::{MeetingModel, Transcript, TranscriptProvenance};
 use chrono::Utc;
 use sqlx::{Connection, Error as SqlxError, SqliteConnection, SqlitePool};
 use log::{error, info};
@@ -85,16 +85,7 @@ impl MeetingsRepository {
             // Convert Transcript to MeetingTranscript
             let meeting_transcripts = transcripts
                 .into_iter()
-                .map(|t| MeetingTranscript {
-                    id: t.id,
-                    text: t.transcript,
-                    speaker_label: t.speaker_label,
-                    speaker_key: t.speaker_key,
-                    timestamp: t.timestamp,
-                    audio_start_time: t.audio_start_time,
-                    audio_end_time: t.audio_end_time,
-                    duration: t.duration,
-                })
+                .map(MeetingTranscript::from)
                 .collect::<Vec<_>>();
 
             Ok(Some(MeetingDetails {
@@ -136,35 +127,45 @@ impl MeetingsRepository {
         meeting_id: &str,
         limit: i64,
         offset: i64,
-    ) -> Result<(Vec<Transcript>, i64), SqlxError> {
+    ) -> Result<(Vec<Transcript>, i64, Option<TranscriptProvenance>), SqlxError> {
         if meeting_id.trim().is_empty() {
             return Err(SqlxError::Protocol(
                 "meeting_id cannot be empty".to_string(),
             ));
         }
 
-        // Get total count of transcripts for this meeting
+        // Read model provenance and transcript rows from the same SQLite snapshot.
+        let mut transaction = pool.begin().await?;
+        let provenance = sqlx::query_scalar::<_, Option<sqlx::types::Json<TranscriptProvenance>>>(
+            "SELECT transcript_provenance FROM meetings WHERE id = ?",
+        )
+        .bind(meeting_id)
+        .fetch_optional(&mut *transaction)
+        .await?
+        .flatten()
+        .map(|value| value.0);
         let total: (i64,) = sqlx::query_as(
             "SELECT COUNT(*) FROM transcripts WHERE meeting_id = ?"
         )
         .bind(meeting_id)
-        .fetch_one(pool)
+        .fetch_one(&mut *transaction)
         .await?;
 
         // Get paginated transcripts ordered by audio_start_time
         let transcripts = sqlx::query_as::<_, Transcript>(
             "SELECT * FROM transcripts
              WHERE meeting_id = ?
-             ORDER BY audio_start_time ASC
+             ORDER BY audio_start_time ASC, id ASC
              LIMIT ? OFFSET ?"
         )
         .bind(meeting_id)
         .bind(limit)
         .bind(offset)
-        .fetch_all(pool)
+        .fetch_all(&mut *transaction)
         .await?;
 
-        Ok((transcripts, total.0))
+        transaction.commit().await?;
+        Ok((transcripts, total.0, provenance))
     }
 
     pub async fn update_meeting_title(

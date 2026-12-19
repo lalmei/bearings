@@ -48,6 +48,13 @@ After each recording, Bearings saves the live transcript and automatically runs
 a final local pass on the saved audio with an installed Whisper Large model.
 On Apple silicon, speaker labeling follows transcription.
 
+Open a saved session to see which model and pass produced its current
+transcript. Earlier sessions may have no model information.
+
+In **Summary notes**, choose a template and preview its sections. **Copy Codex
+prompt** writes a local snapshot of the saved transcript and copies a prompt
+you can paste into Codex on the same Mac.
+
 The default Call Helper looks up references and generates briefings on your device. Linked
 files apply to the current call. Saving a suggestion to notes keeps its cited
 excerpts with the meeting.

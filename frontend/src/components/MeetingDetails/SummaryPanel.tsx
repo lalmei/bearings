@@ -5,6 +5,7 @@ import { BlockNoteSummaryView, BlockNoteSummaryViewRef } from '@/components/AISu
 import { EmptyStateSummary } from '@/components/EmptyStateSummary';
 import { ModelConfig } from '@/components/ModelSettingsModal';
 import { SummaryGeneratorButtonGroup } from './SummaryGeneratorButtonGroup';
+import { CodexPromptButton } from './CodexPromptButton';
 import { SummaryUpdaterButtonGroup } from './SummaryUpdaterButtonGroup';
 import { useEffect, useRef, useState, RefObject } from 'react';
 import { toast } from 'sonner';
@@ -50,7 +51,11 @@ interface SummaryPanelProps {
   getSummaryStatusMessage: (status: 'idle' | 'processing' | 'summarizing' | 'regenerating' | 'completed' | 'error') => string;
   availableTemplates: Array<{ id: string, name: string, description: string }>;
   selectedTemplate: string;
-  onTemplateSelect: (templateId: string, templateName: string) => void;
+  onTemplateSelect: (templateId: string) => void;
+  templateSections: string[] | null;
+  templateError: boolean;
+  templateDetailsError: boolean;
+  isTemplateLoading: boolean;
   isModelConfigLoading?: boolean;
   onOpenModelSettings?: (openFn: () => void) => void;
 }
@@ -81,6 +86,10 @@ export function SummaryPanel({
   availableTemplates,
   selectedTemplate,
   onTemplateSelect,
+  templateSections,
+  templateError,
+  templateDetailsError,
+  isTemplateLoading,
   isModelConfigLoading = false,
   onOpenModelSettings,
 }: SummaryPanelProps) {
@@ -212,6 +221,7 @@ export function SummaryPanel({
 
   const isSummaryLoading = summaryStatus === 'processing' || summaryStatus === 'summarizing' || summaryStatus === 'regenerating';
   const hasSummary = hasVisibleSummaryContent(aiSummary);
+  const template = availableTemplates.find(item => item.id === selectedTemplate);
 
   const languageSlot = (
     <Popover open={langPickerOpen} onOpenChange={setLangPickerOpen}>
@@ -244,8 +254,29 @@ export function SummaryPanel({
   return (
     <div className="flex-1 min-w-0 flex flex-col bg-background overflow-hidden h-full w-full @container">
       {/* Top-level actions — always visible, same pattern as TranscriptPanel */}
-      <div className="p-4 border-b border-border">
-        <div className="flex items-center justify-center w-full min-w-0 gap-2 flex-wrap">
+      <div className="shrink-0 space-y-3 border-b border-border p-4">
+        <h2 className="text-sm font-semibold">Summary notes</h2>
+        {availableTemplates.length > 0 && <div className="space-y-2">
+          <label className="grid w-fit max-w-full gap-1 text-sm">
+            Template
+            <select
+              value={selectedTemplate}
+              onChange={event => onTemplateSelect(event.target.value)}
+              className="h-8 max-w-full rounded-md border bg-background px-2 text-sm"
+            >
+              {availableTemplates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+          </label>
+          {templateSections && <details className="text-sm text-muted-foreground">
+            <summary className="cursor-pointer">Preview sections</summary>
+            <ul className="mt-1 list-disc pl-6">
+              {templateSections.map((section, index) => <li key={index}>{section}</li>)}
+            </ul>
+          </details>}
+          {templateDetailsError && <p className="text-sm text-muted-foreground">Could not load the template preview.</p>}
+        </div>}
+        {templateError && <p className="text-sm text-muted-foreground">Could not load summary templates.</p>}
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
           <div className="flex-shrink-0 min-w-0">
             <SummaryGeneratorButtonGroup
               modelConfig={modelConfig}
@@ -255,16 +286,21 @@ export function SummaryPanel({
               onStopGeneration={onStopGeneration}
               customPrompt={customPrompt}
               summaryStatus={summaryStatus}
-              availableTemplates={availableTemplates}
-              selectedTemplate={selectedTemplate}
-              onTemplateSelect={onTemplateSelect}
               hasTranscripts={transcripts.length > 0}
               hasSummary={hasSummary}
-              isModelConfigLoading={isModelConfigLoading}
+              isModelConfigLoading={isModelConfigLoading || isTemplateLoading}
               onOpenModelSettings={open => { openModelSettings.current = open; onOpenModelSettings?.(open); }}
               languageSlot={transcripts.length > 0 || hasSummary ? languageSlot : undefined}
             />
           </div>
+
+          {transcripts.length > 0 && template && templateSections && <CodexPromptButton
+            key={template.id}
+            meetingId={meeting.id}
+            templateName={template.name}
+            sections={templateSections}
+            summaryLanguage={summaryLang ? effectiveLangLabel : null}
+          />}
 
           {hasSummary && !isSummaryLoading && (
             <div className="flex-shrink-0">

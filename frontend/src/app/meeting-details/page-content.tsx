@@ -10,7 +10,7 @@ import { MeetingSummary, SummaryProcessResponse } from '@/types';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { invoke } from '@tauri-apps/api/core';
 import { toast } from 'sonner';
-import type { TranscriptSegmentData } from '@/types';
+import type { TranscriptProvenance, TranscriptSegmentData } from '@/types';
 import { TranscriptPlayback, useTranscriptPlayback } from '@/components/TranscriptPlayback';
 import { LiveCallNotes } from '@/components/LiveCallNotes';
 import { readLiveCallNotes, type CallNote } from '@/lib/live-call';
@@ -26,6 +26,13 @@ import { useTemplates } from '@/hooks/meeting-details/useTemplates';
 import { useCopyOperations } from '@/hooks/meeting-details/useCopyOperations';
 import { useMeetingOperations } from '@/hooks/meeting-details/useMeetingOperations';
 import { useConfig } from '@/contexts/ConfigContext';
+
+const transcriptPassLabels: Record<TranscriptProvenance['pass'], string> = {
+  live: 'Live transcription',
+  final: 'Final transcription',
+  manual: 'Retranscription',
+  import: 'Imported audio',
+};
 
 export default function PageContent({
   meeting,
@@ -83,7 +90,8 @@ export default function PageContent({
 
   // Custom hooks
   const meetingData = useMeetingData({ meeting, summaryData, onMeetingUpdated });
-  const templates = useTemplates();
+  const templates = useTemplates(meeting.id);
+  const provenance: TranscriptProvenance | null | undefined = meeting.transcript_provenance;
 
   // Callback to register the modal open function
   const handleRegisterModalOpen = (openFn: () => void) => {
@@ -232,6 +240,7 @@ export default function PageContent({
       !shouldAutoGenerate
       || summaryGeneration.summaryStatus !== 'idle'
       || isModelConfigLoading
+      || templates.isLoading
       || meetingData.transcripts.length === 0
       || autoGenerationStartedMeetingIdRef.current === meeting.id
     ) {
@@ -247,6 +256,7 @@ export default function PageContent({
     meeting.id,
     meetingData.transcripts.length,
     isModelConfigLoading,
+    templates.isLoading,
     modelConfig.provider,
     modelConfig.model,
     summaryGeneration.handleGenerateSummary,
@@ -277,6 +287,14 @@ export default function PageContent({
           }}
           transcript={
             <div className="flex h-full min-h-0 flex-col">
+              <div className="shrink-0 border-b px-4 py-3">
+                <h2 className="text-sm font-semibold">Transcript</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {provenance
+                    ? <><strong className="font-semibold text-foreground">{provenance.provider} {provenance.model}</strong> · {transcriptPassLabels[provenance.pass]}</>
+                    : meetingData.transcripts.length > 0 ? 'Transcription model unavailable for this session' : 'No transcript saved'}
+                </p>
+              </div>
               {notesReady === meetingId && <details ref={notesPanel} className="shrink-0 border-b px-4 py-2 text-sm">
                 <summary className="cursor-pointer font-semibold">Notes ({liveNotes.length})</summary>
                 <div className="mt-2 max-h-[36vh] space-y-4 overflow-auto">
@@ -340,6 +358,10 @@ export default function PageContent({
               getSummaryStatusMessage={summaryGeneration.getSummaryStatusMessage}
               availableTemplates={templates.availableTemplates}
               selectedTemplate={templates.selectedTemplate}
+              templateSections={templates.templateSections}
+              templateError={templates.templateError}
+              templateDetailsError={templates.detailsError}
+              isTemplateLoading={templates.isLoading}
               onTemplateSelect={templates.handleTemplateSelection}
               isModelConfigLoading={isModelConfigLoading}
               onOpenModelSettings={handleRegisterModalOpen}

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { listen } from '@tauri-apps/api/event';
 import { finishRecordingTranscript } from '@/lib/finish-recording-transcript';
 import { toast } from 'sonner';
+import type { TranscriptProvenance } from '@/types';
 import { useTranscripts } from '@/contexts/TranscriptContext';
 import { useSidebar } from '@/components/Sidebar/SidebarProvider';
 import { useRecordingState, RecordingStatus } from '@/contexts/RecordingStateContext';
@@ -72,6 +73,10 @@ export function useRecordingStop(
 
   // Promise to track recording-stopped event data (fixes race condition with recording-stop-complete)
   const recordingStoppedDataRef = useRef<Promise<void> | null>(null);
+  const stoppedTranscriptRef = useRef<{
+    recording_id?: string;
+    transcript_provenance?: TranscriptProvenance | null;
+  } | null>(null);
 
   // Set up recording-stopped listener for meeting navigation
   useEffect(() => {
@@ -84,10 +89,13 @@ export function useRecordingStop(
           message: string;
           folder_path?: string;
           meeting_name?: string;
+          recording_id?: string;
+          transcript_provenance?: TranscriptProvenance | null;
         }>('recording-stopped', async (event) => {
           // Create promise that resolves when sessionStorage is set (prevents race condition)
           recordingStoppedDataRef.current = (async () => {
             const { folder_path, meeting_name } = event.payload;
+            stoppedTranscriptRef.current = event.payload;
 
             // Store folder_path and meeting_name for later use in handleRecordingStop
             if (folder_path) {
@@ -237,6 +245,11 @@ export function useRecordingStop(
 
         // Get fresh transcript state (ALL transcripts including late ones)
         const freshTranscripts = [...transcriptsRef.current];
+        const stoppedTranscript = stoppedTranscriptRef.current;
+        const provenance = stoppedTranscript?.recording_id &&
+          freshTranscripts.every(turn => turn.recording_id === stoppedTranscript.recording_id)
+          ? stoppedTranscript.transcript_provenance ?? undefined
+          : undefined;
 
         // Get folder_path and meeting_name from recording-stopped event
         const folderPath = sessionStorage.getItem('last_recording_folder_path');
@@ -254,6 +267,7 @@ export function useRecordingStop(
             freshTranscripts,
             folderPath,
             sessionStorage.getItem('indexeddb_current_meeting_id') ?? undefined,
+            provenance,
           );
 
           const meetingId = responseData.meeting_id;
@@ -302,6 +316,7 @@ export function useRecordingStop(
           await markMeetingAsSaved();
 
           // Clean up session storage
+          stoppedTranscriptRef.current = null;
           sessionStorage.removeItem('last_recording_folder_path');
           sessionStorage.removeItem('last_recording_meeting_name');
           // Clean up IndexedDB meeting ID (redundant with markMeetingAsSaved cleanup, but ensures cleanup)

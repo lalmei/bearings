@@ -198,6 +198,7 @@ pub struct RecordingState {
     pub(super) vocabulary: super::transcription::vocabulary::LiveVocabulary,
     pub(super) tracks: super::tracks::Tracks,
     pub(super) replay: super::playback::Replay,
+    pub(super) transcript_provenance: Mutex<Option<crate::database::models::TranscriptProvenance>>,
 
     // Audio pipeline
     audio_sender: Mutex<Option<mpsc::UnboundedSender<AudioChunk>>>,
@@ -234,6 +235,7 @@ impl RecordingState {
             vocabulary: Default::default(),
             tracks: Default::default(),
             replay: Default::default(),
+            transcript_provenance: Mutex::default(),
             audio_sender: Mutex::new(None),
             buffer_pool: AudioBufferPool::new(16, 48000), // Pool of 16 buffers with 48kHz samples capacity
             error_count: AtomicU32::new(0),
@@ -587,6 +589,7 @@ impl Default for RecordingState {
             vocabulary: Default::default(),
             tracks: Default::default(),
             replay: Default::default(),
+            transcript_provenance: Mutex::default(),
             audio_sender: Mutex::new(None),
             buffer_pool: AudioBufferPool::new(16, 48000), // Pool of 16 buffers with 48kHz samples capacity
             error_count: AtomicU32::new(0),

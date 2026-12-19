@@ -6,7 +6,7 @@
  */
 
 import { invoke } from '@tauri-apps/api/core';
-import { Transcript } from '@/types';
+import { Transcript, TranscriptProvenance } from '@/types';
 
 export interface SaveMeetingRequest {
   meetingTitle: string;
@@ -41,12 +41,14 @@ export class StorageService {
     transcripts: Transcript[],
     folderPath: string | null,
     recordingKey?: string,
+    transcriptProvenance?: TranscriptProvenance,
   ): Promise<SaveMeetingResponse> {
     return invoke<SaveMeetingResponse>('api_save_transcript', {
       meetingTitle,
       transcripts,
       folderPath,
       recordingKey,
+      transcriptProvenance,
     });
   }
 

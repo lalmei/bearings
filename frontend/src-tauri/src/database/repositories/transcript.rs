@@ -1,4 +1,5 @@
 use crate::api::{TranscriptSearchResult, TranscriptSegment};
+use crate::database::models::TranscriptProvenance;
 use chrono::Utc;
 use sqlx::{Connection, Error as SqlxError, SqlitePool};
 use log::{error, info};
@@ -16,6 +17,7 @@ impl TranscriptsRepository {
         transcripts: &[TranscriptSegment],
         folder_path: Option<String>,
         recording_key: Option<&str>,
+        provenance: Option<&TranscriptProvenance>,
     ) -> Result<String, SqlxError> {
         let meeting_id = format!("meeting-{}", Uuid::new_v4());
 
@@ -44,13 +46,14 @@ impl TranscriptsRepository {
 
         // 1. Create the new meeting
         let result = sqlx::query(
-            "INSERT INTO meetings (id, title, created_at, updated_at, folder_path) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO meetings (id, title, created_at, updated_at, folder_path, transcript_provenance) VALUES (?, ?, ?, ?, ?, ?)",
         )
         .bind(&meeting_id)
         .bind(meeting_title)
         .bind(now)
         .bind(now)
         .bind(&folder_path)
+        .bind(provenance.filter(|_| !transcripts.is_empty()).map(sqlx::types::Json))
         .execute(&mut *transaction)
         .await;
 
@@ -179,7 +182,11 @@ impl TranscriptsRepository {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::database::planned_sessions::link_recording;
+    use crate::database::{
+        models::TranscriptPass,
+        planned_sessions::link_recording,
+        repositories::meeting::MeetingsRepository,
+    };
     use sqlx::sqlite::SqlitePoolOptions;
 
     #[tokio::test]
@@ -218,12 +225,18 @@ mod tests {
             audio_end_time: None,
             duration: None,
         };
+        let provenance = TranscriptProvenance {
+            provider: "Parakeet".into(),
+            model: "parakeet-tdt-0.6b-v3".into(),
+            pass: TranscriptPass::Live,
+        };
         let result = TranscriptsRepository::save_transcript(
             &pool,
             "Team check-in",
             std::slice::from_ref(&transcript),
             None,
             Some(&recording_key),
+            Some(&provenance),
         )
         .await;
         assert!(result.is_err());
@@ -246,6 +259,7 @@ mod tests {
             &[transcript],
             None,
             Some(&recording_key),
+            Some(&provenance),
         )
         .await
         .unwrap();
@@ -255,10 +269,18 @@ mod tests {
             &[],
             None,
             Some(&recording_key),
+            None,
         )
         .await
         .unwrap();
         assert_eq!(saved, retry);
+        let (turns, total, actual_provenance) =
+            MeetingsRepository::get_meeting_transcripts_paginated(&pool, &saved, 100, 0)
+                .await
+                .unwrap();
+        assert_eq!(total, 1);
+        assert_eq!(turns[0].transcript, "Synthetic turn");
+        assert_eq!(actual_provenance, Some(provenance));
         let (meetings, pending): (i64, i64) = sqlx::query_as(
             "SELECT (SELECT COUNT(*) FROM meetings),
                     (SELECT COUNT(*) FROM planned_sessions WHERE completed_meeting_id IS NULL)",

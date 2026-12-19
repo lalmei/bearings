@@ -123,6 +123,12 @@ export interface SummaryProcessResponse {
   error: string | null;
 }
 
+export interface TranscriptProvenance {
+  provider: string;
+  model: string;
+  pass: 'live' | 'final' | 'manual' | 'import';
+}
+
 // Pagination types for optimized transcript loading
 export interface MeetingMetadata {
   id: string;
@@ -134,6 +140,7 @@ export interface MeetingMetadata {
 
 export interface PaginatedTranscriptsResponse {
   transcripts: Transcript[];
+  transcript_provenance?: TranscriptProvenance | null;
   total_count: number;
   has_more: boolean;
 }
