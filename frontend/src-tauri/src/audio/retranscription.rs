@@ -123,6 +123,7 @@ async fn start_retranscription<R: Runtime>(
 ) -> Result<RetranscriptionResult> {
     let automatic = matches!(pass, Pass::Automatic(..));
     let use_parakeet = provider.as_deref() == Some("parakeet");
+    let use_cohere = provider.as_deref() == Some("cohere");
     let job = run_retranscription(
         &activity,
         app.clone(), meeting_id.clone(), meeting_folder_path, language, model, provider, pass,
@@ -139,7 +140,9 @@ async fn start_retranscription<R: Runtime>(
                 job.await
             }
         };
-        super::common::unload_engine_after_batch(use_parakeet).await;
+        if !use_cohere {
+            super::common::unload_engine_after_batch(use_parakeet).await;
+        }
         result
     };
 
@@ -261,6 +264,7 @@ async fn run_retranscription<R: Runtime>(
 
     // Determine which provider to use (default to whisper)
     let use_parakeet = provider.as_deref() == Some("parakeet");
+    let use_cohere = provider.as_deref() == Some("cohere");
 
     info!(
         "Starting retranscription for meeting {} with language {:?}, model {:?}, provider {:?}",
@@ -391,7 +395,7 @@ async fn run_retranscription<R: Runtime>(
     let whisper_engine = if automatic {
         let models = app.path().app_data_dir()?.join("models");
         Some(Arc::new(WhisperEngine::new_with_models_dir(Some(models))?))
-    } else if !use_parakeet {
+    } else if !use_parakeet && !use_cohere {
         Some(get_or_init_whisper(&app, model.as_deref()).await?)
     } else {
         None
@@ -402,7 +406,14 @@ async fn run_retranscription<R: Runtime>(
         None
     };
 
-    let actual_model = if automatic {
+    let mut cohere_engine = if use_cohere {
+        let name = model.as_deref().ok_or_else(|| anyhow!("Select a Cohere model"))?;
+        Some(super::cohere::CohereBatch::start(&app, name, language.as_deref(), &RETRANSCRIPTION_CANCELLED).await?)
+    } else {
+        None
+    };
+
+    let actual_model = if automatic || cohere_engine.is_some() {
         model.clone()
     } else if let Some(engine) = &parakeet_engine {
         engine.get_current_model().await
@@ -412,7 +423,9 @@ async fn run_retranscription<R: Runtime>(
         None
     };
     let provenance = actual_model.map(|model| TranscriptProvenance {
-        provider: if use_parakeet {
+        provider: if use_cohere {
+            super::cohere::PROVIDER
+        } else if use_parakeet {
             "Parakeet"
         } else {
             "Whisper"
@@ -487,6 +500,8 @@ async fn run_retranscription<R: Runtime>(
                 job, engine, model, segment.samples, language.clone(), vocabulary.prompt.clone(),
             ).await?;
             (vocabulary.spell(text), confidence)
+        } else if let Some(engine) = &mut cohere_engine {
+            (engine.transcribe(&segment.samples).await?, 0.9)
         } else if use_parakeet {
             let engine = parakeet_engine.as_ref().unwrap();
             let text = engine

@@ -7,6 +7,7 @@ import { Label } from './ui/label';
 import { Eye, EyeOff, Lock, Unlock } from 'lucide-react';
 import { SpeechComparison } from './SpeechComparison';
 import { ModelManager } from './WhisperModelManager';
+import { CohereModelManager } from './CohereModelManager';
 import { ParakeetModelManager } from './ParakeetModelManager';
 
 
@@ -186,6 +187,8 @@ export function TranscriptSettings({ transcriptModelConfig, setTranscriptModelCo
                     {(uiProvider === 'localWhisper' || uiProvider === 'parakeet') && (
                         <SpeechComparison provider={uiProvider} />
                     )}
+
+                    <CohereModelManager />
 
                     {requiresApiKey && (
                         <div>

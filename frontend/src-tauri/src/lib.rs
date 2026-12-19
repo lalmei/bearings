@@ -755,6 +755,8 @@ pub fn run() {
             doodle::doodle_sync,
             whisper_engine::commands::whisper_init,
             whisper_engine::commands::whisper_get_available_models,
+            audio::cohere::cohere_get_models,
+            audio::cohere::cohere_install_model,
             whisper_engine::commands::whisper_load_model,
             whisper_engine::commands::whisper_get_current_model,
             whisper_engine::commands::whisper_is_model_loaded,

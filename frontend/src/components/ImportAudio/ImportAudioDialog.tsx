@@ -36,7 +36,7 @@ import { useImportAudio, ImportResult } from '@/hooks/useImportAudio';
 import { useRouter } from 'next/navigation';
 import { useSidebar } from '../Sidebar/SidebarProvider';
 import { LANGUAGES } from '@/constants/languages';
-import { useTranscriptionModels, ModelOption } from '@/hooks/useTranscriptionModels';
+import { COHERE_LANGUAGES, useTranscriptionModels, ModelOption } from '@/hooks/useTranscriptionModels';
 
 
 interface ImportAudioDialogProps {
@@ -171,11 +171,14 @@ export function ImportAudioDialog({
   }, [selectedModelKey, availableModels]);
   const isParakeetModel = selectedModel?.provider === 'parakeet';
 
+  const isCohereModel = selectedModel?.provider === 'cohere';
+
   useEffect(() => {
-    if (isParakeetModel && selectedLang !== 'auto') {
+    if ((isParakeetModel && selectedLang !== 'auto') ||
+        (isCohereModel && !COHERE_LANGUAGES.has(selectedLang))) {
       setSelectedLang('auto');
     }
-  }, [isParakeetModel, selectedLang]);
+  }, [isCohereModel, isParakeetModel, selectedLang]);
 
   const handleSelectFile = async () => {
     const info = await selectFile();
@@ -354,7 +357,7 @@ export function ImportAudioDialog({
                               <SelectValue placeholder="Select language" />
                             </SelectTrigger>
                             <SelectContent className="max-h-60">
-                              {LANGUAGES.map((lang) => (
+                              {LANGUAGES.filter(lang => !isCohereModel || COHERE_LANGUAGES.has(lang.code)).map((lang) => (
                                 <SelectItem key={lang.code} value={lang.code}>
                                   {lang.name}
                                 </SelectItem>
