@@ -51,6 +51,10 @@ On Apple silicon, speaker labeling follows transcription.
 Open a saved session to see which model and pass produced its current
 transcript. Earlier sessions may have no model information.
 
+On Apple silicon, open **Settings → Transcription → Cohere · Saved audio** to
+download a local Cohere model. Choose the downloaded model when importing an
+audio file or retranscribing a saved session.
+
 In **Summary notes**, choose a template and preview its sections. **Copy Codex
 prompt** writes a local snapshot of the saved transcript and copies a prompt
 you can paste into Codex on the same Mac.

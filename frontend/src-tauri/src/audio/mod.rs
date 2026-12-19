@@ -1,3 +1,4 @@
+pub(crate) mod cohere;
 // src/audio/mod.rs
 pub mod audio_processing;
 pub mod decoder;

@@ -21,7 +21,7 @@ import { listen, UnlistenFn } from '@tauri-apps/api/event';
 import { toast } from 'sonner';
 import { useConfig } from '@/contexts/ConfigContext';
 import { LANGUAGES } from '@/constants/languages';
-import { useTranscriptionModels, ModelOption } from '@/hooks/useTranscriptionModels';
+import { COHERE_LANGUAGES, useTranscriptionModels, ModelOption } from '@/hooks/useTranscriptionModels';
 
 interface RetranscribeDialogProps {
   open: boolean;
@@ -93,11 +93,14 @@ export function RetranscribeDialog({
   }, [selectedModelKey, availableModels]);
   const isParakeetModel = selectedModelDetails?.provider === 'parakeet';
 
+  const isCohereModel = selectedModelDetails?.provider === 'cohere';
+
   useEffect(() => {
-    if (isParakeetModel && selectedLang !== 'auto') {
+    if ((isParakeetModel && selectedLang !== 'auto') ||
+        (isCohereModel && !COHERE_LANGUAGES.has(selectedLang))) {
       setSelectedLang('auto');
     }
-  }, [isParakeetModel, selectedLang]);
+  }, [isCohereModel, isParakeetModel, selectedLang]);
 
   // Reset state only when dialog transitions from closed to open
   // This prevents re-initialization when config changes while dialog is already open
@@ -299,7 +302,7 @@ export function RetranscribeDialog({
                     <SelectValue placeholder="Select language" />
                   </SelectTrigger>
                   <SelectContent className="max-h-60">
-                    {LANGUAGES.map((lang) => (
+                    {LANGUAGES.filter(lang => !isCohereModel || COHERE_LANGUAGES.has(lang.code)).map((lang) => (
                       <SelectItem key={lang.code} value={lang.code}>
                         {lang.name}
                       </SelectItem>

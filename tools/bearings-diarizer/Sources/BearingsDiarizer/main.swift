@@ -17,7 +17,9 @@ struct BearingsDiarizer {
     static func main() async {
         do {
             let args = CommandLine.arguments
-            if args.count == 3, args[1] == "--embed" {
+            if args.count == 5, args[1] == "--cohere" {
+                try await CohereRunner.run(modelName: args[2], directory: args[3], languageCode: args[4])
+            } else if args.count == 3, args[1] == "--embed" {
                 // A separate process keeps optional voice recognition off the caption path.
                 let models = try CampPlusModels.load(from: URL(fileURLWithPath: args[2]))
                 let audio = try samples(FileHandle.standardInput.readDataToEndOfFile())
@@ -37,7 +39,10 @@ struct BearingsDiarizer {
                 throw CocoaError(.fileReadInvalidFileName)
             }
         } catch {
-            FileHandle.standardError.write(Data("Nemotron diarization failed.\n".utf8))
+            let message = CommandLine.arguments.dropFirst().first == "--cohere"
+                ? "Cohere transcription failed.\n"
+                : "Nemotron diarization failed.\n"
+            FileHandle.standardError.write(Data(message.utf8))
             exit(1)
         }
     }
@@ -49,7 +54,7 @@ struct BearingsDiarizer {
         return Nemotron3Diarizer(config: config, models: models)
     }
 
-    private static func samples(_ input: Data) throws -> [Float] {
+    static func samples(_ input: Data) throws -> [Float] {
         guard !input.isEmpty, input.count.isMultiple(of: 4) else {
             throw CocoaError(.fileReadCorruptFile)
         }

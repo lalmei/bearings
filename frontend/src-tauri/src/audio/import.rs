@@ -19,7 +19,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
-use super::audio_processing::create_meeting_folder;
+use super::audio_processing::sanitize_filename;
 use super::common::{create_transcript_segments, split_segment_at_silence, write_transcripts_json};
 use super::constants::AUDIO_EXTENSIONS;
 use super::recording_preferences::get_default_recordings_folder;
@@ -269,6 +269,7 @@ pub async fn start_import<R: Runtime>(
     IMPORT_CANCELLED.store(false, Ordering::SeqCst);
 
     let use_parakeet = provider.as_deref() == Some("parakeet");
+    let use_cohere = provider.as_deref() == Some("cohere");
     let job = Job::start(&app, Task::Import(title.clone()), false);
     let result = run_import(
         &job,
@@ -282,7 +283,9 @@ pub async fn start_import<R: Runtime>(
     .await;
 
     // Unload the engine after the batch job (success, failure, or cancellation)
-    super::common::unload_engine_after_batch(use_parakeet).await;
+    if !use_cohere {
+        super::common::unload_engine_after_batch(use_parakeet).await;
+    }
 
     // Guard will automatically clear flag on drop
     // No need for manual: IMPORT_IN_PROGRESS.store(false, Ordering::SeqCst);
@@ -336,6 +339,7 @@ async fn run_import<R: Runtime>(
 
     // Determine which provider to use (default to whisper)
     let use_parakeet = provider.as_deref() == Some("parakeet");
+    let use_cohere = provider.as_deref() == Some("cohere");
 
     emit_progress(job, &app, "copying", 5, "Creating meeting folder...");
 
@@ -346,7 +350,14 @@ async fn run_import<R: Runtime>(
 
     // Create meeting folder
     let base_folder = get_default_recordings_folder();
-    let meeting_folder = create_meeting_folder(&base_folder, &title, false)?;
+    tokio::fs::create_dir_all(&base_folder).await?;
+    let name = sanitize_filename(&title);
+    let timestamp = chrono::Utc::now().format("%Y-%m-%d_%H-%M");
+    // Every import owns its folder until the database commit succeeds.
+    let pending_folder = tempfile::Builder::new()
+        .prefix(&format!("{name}_{timestamp}_"))
+        .tempdir_in(base_folder)?;
+    let meeting_folder = pending_folder.path().to_owned();
 
     // Copy audio file to meeting folder
     emit_progress(job, &app, "copying", 10, "Copying audio file...");
@@ -371,8 +382,6 @@ async fn run_import<R: Runtime>(
 
     // Check for cancellation
     if IMPORT_CANCELLED.load(Ordering::SeqCst) {
-        // Cleanup: remove the meeting folder
-        let _ = std::fs::remove_dir_all(&meeting_folder);
         return Err(anyhow!("Import cancelled"));
     }
 
@@ -404,7 +413,6 @@ async fn run_import<R: Runtime>(
 
     // Check for cancellation
     if IMPORT_CANCELLED.load(Ordering::SeqCst) {
-        let _ = std::fs::remove_dir_all(&meeting_folder);
         return Err(anyhow!("Import cancelled"));
     }
 
@@ -431,7 +439,6 @@ async fn run_import<R: Runtime>(
 
     // Check for cancellation
     if IMPORT_CANCELLED.load(Ordering::SeqCst) {
-        let _ = std::fs::remove_dir_all(&meeting_folder);
         return Err(anyhow!("Import cancelled"));
     }
 
@@ -511,14 +518,13 @@ async fn run_import<R: Runtime>(
 
     // Check for cancellation
     if IMPORT_CANCELLED.load(Ordering::SeqCst) {
-        let _ = std::fs::remove_dir_all(&meeting_folder);
         return Err(anyhow!("Import cancelled"));
     }
 
     emit_progress(job, &app, "transcribing", 30, "Loading transcription engine...");
 
     // Initialize the appropriate engine
-    let whisper_engine = if !use_parakeet && total_segments > 0 {
+    let whisper_engine = if !use_parakeet && !use_cohere && total_segments > 0 {
         Some(get_or_init_whisper(&app, model.as_deref()).await?)
     } else {
         None
@@ -529,7 +535,16 @@ async fn run_import<R: Runtime>(
         None
     };
 
-    let actual_model = if let Some(engine) = &parakeet_engine {
+    let mut cohere_engine = if use_cohere && total_segments > 0 {
+        let name = model.as_deref().ok_or_else(|| anyhow!("Select a Cohere model"))?;
+        Some(super::cohere::CohereBatch::start(&app, name, language.as_deref(), &IMPORT_CANCELLED).await?)
+    } else {
+        None
+    };
+
+    let actual_model = if cohere_engine.is_some() {
+        model.clone()
+    } else if let Some(engine) = &parakeet_engine {
         engine.get_current_model().await
     } else if let Some(engine) = &whisper_engine {
         engine.get_current_model().await
@@ -568,7 +583,6 @@ async fn run_import<R: Runtime>(
 
     for (i, segment) in processable_segments.iter().enumerate() {
         if IMPORT_CANCELLED.load(Ordering::SeqCst) {
-            let _ = std::fs::remove_dir_all(&meeting_folder);
             return Err(anyhow!("Import cancelled"));
         }
 
@@ -598,7 +612,9 @@ async fn run_import<R: Runtime>(
         }
 
         // Transcribe
-        let (text, conf) = if use_parakeet {
+        let (text, conf) = if let Some(engine) = &mut cohere_engine {
+            (engine.transcribe(&segment.samples).await?, 0.9)
+        } else if use_parakeet {
             let engine = parakeet_engine.as_ref().unwrap();
             let text = engine
                 .transcribe_audio(segment.samples.clone())
@@ -617,9 +633,8 @@ async fn run_import<R: Runtime>(
         let trimmed = text.trim();
         if !trimmed.is_empty() {
             debug!(
-                "Segment {}/{}: {:.1}s, conf={:.2}, text='{}'",
-                i + 1, processable_count, segment_duration_sec, conf,
-                if trimmed.len() > 80 { let mut end = 80; while !trimmed.is_char_boundary(end) { end -= 1; } &trimmed[..end] } else { trimmed }
+                "Segment {}/{}: {:.1}s, conf={:.2}",
+                i + 1, processable_count, segment_duration_sec, conf
             );
             all_transcripts.push((text, segment.start_timestamp_ms, segment.end_timestamp_ms));
             total_confidence += conf;
@@ -642,7 +657,6 @@ async fn run_import<R: Runtime>(
 
     // Check for cancellation
     if IMPORT_CANCELLED.load(Ordering::SeqCst) {
-        let _ = std::fs::remove_dir_all(&meeting_folder);
         return Err(anyhow!("Import cancelled"));
     }
 
@@ -652,7 +666,9 @@ async fn run_import<R: Runtime>(
     let segments = create_transcript_segments(&all_transcripts);
 
     let provenance = actual_model.filter(|_| !segments.is_empty()).map(|model| TranscriptProvenance {
-        provider: if use_parakeet {
+        provider: if use_cohere {
+            super::cohere::PROVIDER
+        } else if use_parakeet {
             "Parakeet"
         } else {
             "Whisper"
@@ -674,6 +690,7 @@ async fn run_import<R: Runtime>(
         provenance,
     )
     .await?;
+    let meeting_folder = pending_folder.keep();
 
     // Write transcripts.json and metadata.json to the meeting folder
     emit_progress(job, &app, "saving", 90, "Writing transcript files...");

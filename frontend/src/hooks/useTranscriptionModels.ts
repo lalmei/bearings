@@ -8,11 +8,22 @@ export interface RawModelInfo {
 }
 
 export interface ModelOption {
-  provider: 'whisper' | 'parakeet';
+  provider: 'whisper' | 'parakeet' | 'cohere';
   name: string;
   displayName: string;
   size_mb: number;
 }
+
+export interface CohereModelInfo {
+  name: string;
+  display_name: string;
+  size_mb: number;
+  installed: boolean;
+}
+
+export const COHERE_LANGUAGES = new Set([
+  'auto', 'ar', 'de', 'el', 'en', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pl', 'pt', 'vi', 'zh',
+]);
 
 interface TranscriptModelConfig {
   provider?: string;
@@ -20,7 +31,7 @@ interface TranscriptModelConfig {
 }
 
 /**
- * Custom hook for fetching and managing transcription models (Whisper and Parakeet).
+ * Custom hook for fetching and managing transcription models for saved audio.
  *
  * This hook centralizes the model fetching logic that was previously duplicated
  * in ImportAudioDialog and RetranscribeDialog components.
@@ -75,6 +86,18 @@ export function useTranscriptionModels(transcriptModelConfig: TranscriptModelCon
       allModels.push(...availableParakeet);
     } catch (err) {
       console.error('Failed to fetch Parakeet models:', err);
+    }
+
+    try {
+      const cohereModels = await invoke<CohereModelInfo[]>('cohere_get_models');
+      allModels.push(...cohereModels.filter(model => model.installed).map(model => ({
+        provider: 'cohere' as const,
+        name: model.name,
+        displayName: model.display_name,
+        size_mb: model.size_mb,
+      })));
+    } catch (error) {
+      console.error('Failed to fetch Cohere models:', error);
     }
 
     setAvailableModels(allModels);
