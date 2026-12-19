@@ -1,7 +1,7 @@
 "use client"
 import { useSidebar } from "@/components/Sidebar/SidebarProvider";
 import { useState, useEffect, useCallback, Suspense } from "react";
-import { MeetingSummary, SummaryProcessResponse, Transcript } from "@/types";
+import { MeetingSummary, SummaryProcessResponse, Transcript, TranscriptProvenance } from "@/types";
 import PageContent from "./page-content";
 import { useRouter, useSearchParams } from "next/navigation";
 import { invoke } from "@tauri-apps/api/core";
@@ -18,6 +18,7 @@ interface MeetingDetailsResponse {
   updated_at: string;
   transcripts: Transcript[];
   folder_path?: string;
+  transcript_provenance?: TranscriptProvenance | null;
 }
 
 function MeetingDetailsContent() {
@@ -38,6 +39,7 @@ function MeetingDetailsContent() {
   // Use pagination hook for efficient transcript loading
   const {
     metadata,
+    provenance,
     segments,
     transcripts,
     isLoading: isLoadingTranscripts,
@@ -148,12 +150,13 @@ function MeetingDetailsContent() {
         updated_at: metadata.updated_at,
         transcripts: transcripts, // Paginated transcripts from hook
         folder_path: metadata.folder_path, // For retranscription feature
+        transcript_provenance: provenance,
       });
 
       // Sync with sidebar context
       setCurrentMeeting({ id: metadata.id, title: metadata.title });
     }
-  }, [metadata, transcripts, meetingId, isLoadingTranscripts, setCurrentMeeting]);
+  }, [metadata, transcripts, provenance, meetingId, isLoadingTranscripts, setCurrentMeeting]);
 
   // Handle transcript loading errors
   useEffect(() => {

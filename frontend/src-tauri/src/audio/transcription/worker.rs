@@ -185,6 +185,7 @@ pub fn start_transcription_task<R: Runtime>(
     recording_id: uuid::Uuid,
     transcription_receiver: tokio::sync::mpsc::UnboundedReceiver<AudioChunk>,
     vocabulary: tokio::sync::watch::Receiver<Arc<super::vocabulary::Vocabulary>>,
+    recording: Arc<super::super::RecordingState>,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         info!("Starting transcription worker task");
@@ -202,6 +203,20 @@ pub fn start_transcription_task<R: Runtime>(
                 return;
             }
         };
+
+        use crate::database::models::{TranscriptPass, TranscriptProvenance};
+        if let Some(model) = transcription_engine.get_current_model().await {
+            let provider = match &transcription_engine {
+                TranscriptionEngine::Whisper(_) => "Whisper",
+                TranscriptionEngine::Parakeet(_) => "Parakeet",
+                TranscriptionEngine::Provider(provider) => provider.provider_name(),
+            };
+            *recording.transcript_provenance.lock().unwrap() = Some(TranscriptProvenance {
+                provider: provider.into(),
+                model,
+                pass: TranscriptPass::Live,
+            });
+        }
 
         const NUM_WORKERS: usize = 1;
         let (work_sender, work_receiver) = tokio::sync::mpsc::unbounded_channel::<AudioChunk>();

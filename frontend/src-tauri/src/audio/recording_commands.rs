@@ -611,7 +611,7 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
 
     // Spawn background device event processor (mic-disconnect fallback).
     if let Some(receiver) = device_event_receiver {
-        spawn_device_event_processor(app.clone(), receiver, session, (preferred_mic_name.is_none(), preferred_system_name.is_none()));
+        spawn_device_event_processor(app.clone(), receiver, session.clone(), (preferred_mic_name.is_none(), preferred_system_name.is_none()));
     }
 
     // Flip recording live + reset per-session flags (speech-detected latch,
@@ -620,7 +620,7 @@ pub async fn start_recording_with_meeting_name<R: Runtime>(
     drop(engine_lifecycle_guard);
 
     // Start optimized parallel transcription task and store handle
-    let task_handle = transcription::start_transcription_task(app.clone(), recording_id, transcription_receiver, live_terms);
+    let task_handle = transcription::start_transcription_task(app.clone(), recording_id, transcription_receiver, live_terms, session);
     {
         let mut global_task = TRANSCRIPTION_TASK.lock().unwrap();
         *global_task = Some(task_handle);
@@ -844,7 +844,7 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
 
     // Spawn background device event processor (mic-disconnect fallback).
     if let Some(receiver) = device_event_receiver {
-        spawn_device_event_processor(app.clone(), receiver, session, (mic_device_name.is_none(), system_device_name.is_none()));
+        spawn_device_event_processor(app.clone(), receiver, session.clone(), (mic_device_name.is_none(), system_device_name.is_none()));
     }
 
     // Flip recording live + reset per-session flags (speech-detected latch,
@@ -853,7 +853,7 @@ pub async fn start_recording_with_devices_and_meeting<R: Runtime>(
     drop(engine_lifecycle_guard);
 
     // Start optimized parallel transcription task and store handle
-    let task_handle = transcription::start_transcription_task(app.clone(), recording_id, transcription_receiver, live_terms);
+    let task_handle = transcription::start_transcription_task(app.clone(), recording_id, transcription_receiver, live_terms, session);
     {
         let mut global_task = TRANSCRIPTION_TASK.lock().unwrap();
         *global_task = Some(task_handle);
@@ -1167,7 +1167,7 @@ pub(crate) async fn stop_recording_for_session<R: Runtime>(
     );
 
     // Perform final cleanup with the manager if available
-    let (meeting_folder, meeting_name) = if let Some(mut manager) = manager_for_cleanup {
+    let (meeting_folder, meeting_name, recording_id, provenance) = if let Some(mut manager) = manager_for_cleanup {
         info!("🧹 Performing final cleanup and saving recording data");
 
         // Extract meeting info BEFORE async operations
@@ -1191,10 +1191,11 @@ pub(crate) async fn stop_recording_for_session<R: Runtime>(
             }
         }
 
-        (meeting_folder, meeting_name)
+        let provenance = manager.get_state().transcript_provenance.lock().unwrap().clone();
+        (meeting_folder, meeting_name, Some(manager.recording_id()), provenance)
     } else {
         info!("ℹ️ No recording manager available for cleanup");
-        (None, None)
+        (None, None, None, None)
     };
 
     // Set recording flag to false
@@ -1238,7 +1239,9 @@ pub(crate) async fn stop_recording_for_session<R: Runtime>(
         serde_json::json!({
             "message": "Recording stopped - frontend will save after all transcripts received",
             "folder_path": folder_path_str,
-            "meeting_name": meeting_name_str
+            "meeting_name": meeting_name_str,
+            "recording_id": recording_id,
+            "transcript_provenance": provenance
         }),
     )
     .map_err(|e| e.to_string())?;

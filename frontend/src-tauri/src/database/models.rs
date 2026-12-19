@@ -11,6 +11,22 @@ pub struct MeetingModel {
     pub folder_path: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TranscriptProvenance {
+    pub provider: String,
+    pub model: String,
+    pub pass: TranscriptPass,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TranscriptPass {
+    Live,
+    Final,
+    Manual,
+    Import,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(transparent)]
 pub struct DateTimeUtc(pub DateTime<Utc>);

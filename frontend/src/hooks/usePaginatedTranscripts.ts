@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Transcript, MeetingMetadata, PaginatedTranscriptsResponse, TranscriptSegmentData } from "@/types";
+import { Transcript, MeetingMetadata, PaginatedTranscriptsResponse, TranscriptProvenance, TranscriptSegmentData } from "@/types";
 
 const DEFAULT_PAGE_SIZE = 100;
 
@@ -12,6 +12,7 @@ interface UsePaginatedTranscriptsProps {
 
 interface UsePaginatedTranscriptsReturn {
     metadata: MeetingMetadata | null;
+    provenance: TranscriptProvenance | null;
     segments: TranscriptSegmentData[];
     transcripts: Transcript[];
     isLoading: boolean;
@@ -49,6 +50,7 @@ export function usePaginatedTranscripts({
 }: UsePaginatedTranscriptsProps): UsePaginatedTranscriptsReturn {
     const [metadata, setMetadata] = useState<MeetingMetadata | null>(null);
     const [transcripts, setTranscripts] = useState<Transcript[]>([]);
+    const [provenance, setProvenance] = useState<TranscriptProvenance | null>(null);
     const [totalCount, setTotalCount] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
     const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -73,6 +75,7 @@ export function usePaginatedTranscripts({
         lastLoadTimeRef.current = 0;
         setMetadata(null);
         setTranscripts([]);
+        setProvenance(null);
         setTotalCount(0);
         setIsLoading(true);
         setIsLoadingMore(false);
@@ -134,6 +137,7 @@ export function usePaginatedTranscripts({
                 });
             } else {
                 setTranscripts(newTranscripts);
+                setProvenance(response.transcript_provenance ?? null);
             }
 
             setHasMore(response.has_more);
@@ -211,6 +215,7 @@ export function usePaginatedTranscripts({
 
     return {
         metadata,
+        provenance,
         segments,
         transcripts,
         isLoading,
