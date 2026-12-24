@@ -28,12 +28,13 @@ struct BearingsDiarizer {
                 FileHandle.standardOutput.write(try JSONEncoder().encode(vector))
             } else if args.count == 3, args[1] == "--live" {
                 let diarizer = try await makeDiarizer(.fast32, directory: args[2])
-                try stream(diarizer)
+                try stream(diarizer, from: .standardInput, live: true)
             } else if args.count == 4 {
-                let input = try Data(contentsOf: URL(fileURLWithPath: args[1]), options: .mappedIfSafe)
+                // Accept the existing CLI file argument as well as the app's PCM pipe.
+                let input = args[1] == "--final" ? FileHandle.standardInput
+                    : try FileHandle(forReadingFrom: URL(fileURLWithPath: args[1]))
                 let diarizer = try await makeDiarizer(.fast128, directory: args[2])
-                let (probs, frames) = try diarizer.processComplete(samples(input))
-                let turns = speakerTurns(probs, frames: frames)
+                let turns = try stream(diarizer, from: input, live: false)
                 try JSONEncoder().encode(turns).write(to: URL(fileURLWithPath: args[3]), options: .atomic)
             } else {
                 throw CocoaError(.fileReadInvalidFileName)
@@ -78,7 +79,11 @@ struct BearingsDiarizer {
         }
     }
 
-    private static func stream(_ diarizer: Nemotron3Diarizer) throws {
+    @discardableResult
+    private static func stream(
+        _ diarizer: Nemotron3Diarizer, from source: FileHandle, live: Bool
+    ) throws -> [Turn] {
+        var tracks = [[Turn]](repeating: [], count: 8)
         var pending = Data()
         var offsetFrames = 0
         let encoder = JSONEncoder()
@@ -89,22 +94,46 @@ struct BearingsDiarizer {
                     offsetFrames: offsetFrames, minDuration: 0
                 )
                 offsetFrames += result.frameCount
+                if !live {
+                    // Each window can end mid-word. Join tracks before applying the
+                    // batch 200 ms threshold, including overlapping speakers.
+                    for turn in turns {
+                        let i = turn.speaker
+                        if let last = tracks[i].last, last.end == turn.start {
+                            tracks[i].removeLast()
+                            tracks[i].append(Turn(speaker: i, start: last.start, end: turn.end))
+                        } else {
+                            tracks[i].append(turn)
+                        }
+                    }
+                    continue
+                }
                 let window = SpeakerWindow(end: Double(offsetFrames) / 100, turns: turns)
                 var line = try encoder.encode(window)
                 line.append(0x0A)
                 try FileHandle.standardOutput.write(contentsOf: line)
             }
         }
-        while let input = try FileHandle.standardInput.read(upToCount: 6400), !input.isEmpty {
+        while try autoreleasepool(invoking: { () throws -> Bool in
+            guard let input = try source.read(upToCount: live ? 6400 : 65536), !input.isEmpty else {
+                return false
+            }
             pending.append(input)
             let complete = pending.count - pending.count % 4
             if complete > 0 {
                 diarizer.appendAudio(try samples(pending.prefix(complete)))
-                pending.removeFirst(complete)
+                // Data.removeFirst retains the consumed prefix. Copy only the
+                // zero to three bytes of an incomplete float into fresh storage.
+                pending = Data(pending.suffix(pending.count - complete))
                 try publish(diarizer.processBufferedAudio())
             }
-        }
+            return true
+        }) {}
         guard pending.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
         try publish(diarizer.finishStream())
+        guard live || offsetFrames > 0 else { throw CocoaError(.fileReadCorruptFile) }
+        return tracks.flatMap { $0 }.filter {
+            (($0.end - $0.start) * 100).rounded() >= 20
+        }.sorted { $0.start < $1.start }
     }
 }

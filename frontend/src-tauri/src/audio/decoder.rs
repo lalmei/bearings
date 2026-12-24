@@ -19,6 +19,9 @@ use symphonia::core::probe::Hint;
 use super::audio_processing::{audio_to_mono, resample, resample_audio};
 use super::ffmpeg::find_ffmpeg_path;
 
+mod streaming;
+pub(super) use streaming::stream_audio;
+
 /// Extensions requiring ffmpeg pre-conversion (Symphonia lacks these demuxers/codecs)
 const FFMPEG_ONLY_EXTENSIONS: &[&str] = &["mkv", "webm", "wma"];
 
@@ -398,6 +401,23 @@ pub fn decode_audio_file_with_progress(
     path: &Path,
     progress_callback: Option<ProgressCallback>,
 ) -> Result<DecodedAudio> {
+    let mut samples = Vec::new();
+    let (sample_rate, channels, duration_seconds) =
+        decode_packets(path, progress_callback, false, |packet, _, _, _| {
+            samples.extend_from_slice(packet);
+            Ok(())
+        })?;
+    Ok(DecodedAudio { samples, sample_rate, channels, duration_seconds })
+}
+
+// Keep probing, FFmpeg fallback and decoder-reported HE-AAC rates identical
+// for the legacy import path and the bounded post-recording path.
+fn decode_packets(
+    path: &Path,
+    progress_callback: Option<ProgressCallback>,
+    require_complete: bool,
+    mut consume: impl FnMut(&[f32], u32, u16, Option<f64>) -> Result<()>,
+) -> Result<(u32, u16, f64)> {
     info!("Decoding audio file: {}", path.display());
 
     // FFmpeg pre-conversion for unsupported formats (MKV, WebM, WMA).
@@ -476,7 +496,7 @@ pub fn decode_audio_file_with_progress(
         .map_err(|e| anyhow!("Failed to create decoder: {}", e))?;
 
     // Decode all packets
-    let mut all_samples: Vec<f32> = Vec::new();
+    let mut decoded_samples = 0usize;
     let mut sample_buf: Option<SampleBuffer<f32>> = None;
 
     // Calculate expected samples for progress tracking
@@ -498,6 +518,9 @@ pub fn decode_audio_file_with_progress(
                 break;
             }
             Err(e) => {
+                if require_complete {
+                    return Err(anyhow!("Reading audio failed: {e}"));
+                }
                 warn!("Error reading packet: {}", e);
                 break;
             }
@@ -543,12 +566,13 @@ pub fn decode_audio_file_with_progress(
                 // Copy samples to buffer
                 if let Some(ref mut buf) = sample_buf {
                     buf.copy_interleaved_ref(decoded);
-                    all_samples.extend_from_slice(buf.samples());
+                    consume(buf.samples(), sample_rate, channels, expected_duration)?;
+                    decoded_samples += buf.samples().len();
                 }
 
                 // Emit progress updates (every 10%)
                 if let (Some(callback), Some(expected)) = (&progress_callback, expected_samples) {
-                    let current_progress = ((all_samples.len() as f64 / expected as f64) * 100.0) as u32;
+                    let current_progress = ((decoded_samples as f64 / expected as f64) * 100.0) as u32;
                     if current_progress >= last_progress + 10 && current_progress <= 100 {
                         last_progress = current_progress;
                         callback(current_progress, &format!("Decoding audio: {}%", current_progress));
@@ -556,6 +580,9 @@ pub fn decode_audio_file_with_progress(
                 }
             }
             Err(e) => {
+                if require_complete {
+                    return Err(anyhow!("Decoding audio failed: {e}"));
+                }
                 warn!("Error decoding packet: {}", e);
                 continue;
             }
@@ -567,27 +594,11 @@ pub fn decode_audio_file_with_progress(
         callback(100, "Decoding complete");
     }
 
-    if all_samples.is_empty() {
+    if decoded_samples == 0 {
         return Err(anyhow!("No audio samples decoded from file"));
     }
-
-    let total_frames = all_samples.len() / channels as usize;
-    let duration_seconds = total_frames as f64 / sample_rate as f64;
-
-    info!(
-        "Decoded {} samples ({:.2}s) at {}Hz, {} channels",
-        all_samples.len(),
-        duration_seconds,
-        sample_rate,
-        channels
-    );
-
-    Ok(DecodedAudio {
-        samples: all_samples,
-        sample_rate,
-        channels,
-        duration_seconds,
-    })
+    let duration = (decoded_samples / channels as usize) as f64 / sample_rate as f64;
+    Ok((sample_rate, channels, duration))
 }
 
 #[cfg(test)]

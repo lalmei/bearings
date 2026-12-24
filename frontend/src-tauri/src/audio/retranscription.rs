@@ -1,8 +1,8 @@
 // Retranscription module - allows re-processing stored audio with different settings
 
 use super::transcription::vocabulary::Vocabulary;
-use crate::audio::decoder::decode_audio_file;
-use crate::audio::vad::get_speech_chunks_with_progress;
+use super::decoder::stream_audio;
+use super::vad::{ContinuousVadProcessor, SpeechSegment};
 use super::common::{create_transcript_segments, split_segment_at_silence, write_transcripts_json};
 use super::constants::AUDIO_EXTENSIONS;
 use crate::config::{DEFAULT_WHISPER_MODEL, DEFAULT_PARAKEET_MODEL};
@@ -69,7 +69,7 @@ async fn wait_for_idle(job: &Job, engine: Option<&WhisperEngine>) -> Result<()> 
 
 /// VAD redemption time in milliseconds - bridges natural pauses in speech
 /// Batch processing needs longer redemption (2000ms) than the live pipeline
-/// (500ms) because the entire file is processed at once by VAD with no
+/// (500ms) because the final pass processes a recording with no
 /// latency requirement, and short redemption fragments speech at every
 /// natural sentence/topic pause (500ms-2s)
 const VAD_REDEMPTION_TIME_MS: u32 = 2000;
@@ -238,6 +238,36 @@ async fn transcribe_final_segment(
     Ok((text, confidence))
 }
 
+// A slow inference or paused final pass backpressures decoding. Dropping the
+// receiver on any error wakes a blocked producer, even during a long recording.
+fn stream_speech(
+    path: &Path,
+    tx: tokio::sync::mpsc::Sender<(SpeechSegment, Option<f64>)>,
+) -> Result<f64> {
+    let mut vad = ContinuousVadProcessor::new(16000, VAD_REDEMPTION_TIME_MS)?;
+    let publish = |segments: Vec<SpeechSegment>, hint| -> Result<()> {
+        for segment in segments {
+            let pieces = if segment.samples.len() > 25 * 16000 {
+                split_segment_at_silence(&segment, 25 * 16000)
+            } else {
+                vec![segment]
+            };
+            for piece in pieces {
+                tx.blocking_send((piece, hint)).map_err(|_| anyhow!("Retranscription cancelled"))?;
+            }
+        }
+        Ok(())
+    };
+    let duration = stream_audio(path, |block, hint| {
+        if tx.is_closed() || RETRANSCRIPTION_CANCELLED.load(Ordering::SeqCst) {
+            return Err(anyhow!("Retranscription cancelled"));
+        }
+        publish(vad.process_audio(block)?, hint)
+    })?;
+    publish(vad.flush()?, Some(duration))?;
+    Ok(duration)
+}
+
 /// Internal function to run retranscription
 async fn run_retranscription<R: Runtime>(
     job: &Arc<Job>,
@@ -271,122 +301,18 @@ async fn run_retranscription<R: Runtime>(
         meeting_id, language, model, provider
     );
 
-    // Emit progress: decoding
-    emit_progress(job, &app, &meeting_id, "decoding", 5, "Decoding audio file...");
-
-    // Check for cancellation
-    if RETRANSCRIPTION_CANCELLED.load(Ordering::SeqCst) {
-        return Err(anyhow!("Retranscription cancelled"));
-    }
-
-    // Decode the audio file (CPU-intensive, run in blocking task)
-    let path_for_decode = audio_path.clone();
-    let decoded = tokio::task::spawn_blocking(move || {
-        decode_audio_file(&path_for_decode)
-    })
-    .await
-    .map_err(|e| anyhow!("Decode task panicked: {}", e))??;
-    let duration_seconds = decoded.duration_seconds;
-
-    info!(
-        "Decoded audio: {:.2}s, {}Hz, {} channels",
-        duration_seconds, decoded.sample_rate, decoded.channels
-    );
-
-    emit_progress(job, &app, &meeting_id, "decoding", 15, "Converting audio format...");
-
-    // Check for cancellation
-    if RETRANSCRIPTION_CANCELLED.load(Ordering::SeqCst) {
-        return Err(anyhow!("Retranscription cancelled"));
-    }
-
-    if automatic {
-        wait_for_idle(job, None).await?;
-    }
-
-    // Convert to 16kHz mono format (CPU-intensive, run in blocking task)
-    let audio_samples = tokio::task::spawn_blocking(move || {
-        decoded.to_whisper_format()
-    })
-    .await
-    .map_err(|e| anyhow!("Resample task panicked: {}", e))?;
-    info!("Converted to 16kHz mono format: {} samples", audio_samples.len());
-
-    emit_progress(job, &app, &meeting_id, "vad", 20, "Detecting speech segments...");
-
-    // Check for cancellation
-    if RETRANSCRIPTION_CANCELLED.load(Ordering::SeqCst) {
-        return Err(anyhow!("Retranscription cancelled"));
-    }
-
-    if automatic {
-        wait_for_idle(job, None).await?;
-    }
-
-    // Use VAD to find natural speech boundaries (same approach as live transcription)
-    // IMPORTANT: Run VAD in a blocking task to avoid blocking the async runtime
-    // For large files (35+ minutes), VAD processing can take several minutes
-    let job_for_vad = job.clone();
-    let app_for_vad = app.clone();
-    let meeting_id_for_vad = meeting_id.clone();
-
-    let speech_segments = tokio::task::spawn_blocking(move || {
-        get_speech_chunks_with_progress(
-            &audio_samples,
-            VAD_REDEMPTION_TIME_MS,
-            |vad_progress, segments_found| {
-                // Map VAD progress (0-100) to overall progress (20-25)
-                let overall_progress = 20 + (vad_progress as f32 * 0.05) as u32;
-                emit_progress(
-                    &job_for_vad,
-                    &app_for_vad,
-                    &meeting_id_for_vad,
-                    "vad",
-                    overall_progress,
-                    &format!("Detecting speech segments... {}% ({} found)", vad_progress, segments_found),
-                );
-
-                // Return false to cancel if cancellation requested
-                !RETRANSCRIPTION_CANCELLED.load(Ordering::SeqCst)
-            },
-        )
-    })
-    .await
-    .map_err(|e| anyhow!("VAD task panicked: {}", e))?
-    .map_err(|e| anyhow!("VAD processing failed: {}", e))?;
-
-    let total_segments = speech_segments.len();
-    info!("VAD detected {} speech segments (redemption_time={}ms)", total_segments, VAD_REDEMPTION_TIME_MS);
-
-    // Diagnostic: log segment duration distribution
-    if !speech_segments.is_empty() {
-        let durations_ms: Vec<f64> = speech_segments.iter()
-            .map(|s| s.end_timestamp_ms - s.start_timestamp_ms)
-            .collect();
-        let total_speech_ms: f64 = durations_ms.iter().sum();
-        let avg_duration = total_speech_ms / durations_ms.len() as f64;
-        let min_duration = durations_ms.iter().cloned().fold(f64::INFINITY, f64::min);
-        let max_duration = durations_ms.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-        info!(
-            "VAD segment stats: avg={:.0}ms, min={:.0}ms, max={:.0}ms, total_speech={:.1}s/{:.1}s ({:.0}%)",
-            avg_duration, min_duration, max_duration,
-            total_speech_ms / 1000.0, duration_seconds,
-            (total_speech_ms / 1000.0 / duration_seconds) * 100.0
-        );
-        // Log first 10 segments for detailed inspection
-        for (i, seg) in speech_segments.iter().take(10).enumerate() {
-            let dur = seg.end_timestamp_ms - seg.start_timestamp_ms;
-            debug!("  Segment {}: {:.0}ms-{:.0}ms ({:.0}ms, {} samples)",
-                i, seg.start_timestamp_ms, seg.end_timestamp_ms, dur, seg.samples.len());
-        }
-        if total_segments > 10 {
-            debug!("  ... and {} more segments", total_segments - 10);
-        }
-    }
-
-    if total_segments == 0 {
-        warn!("No speech detected in audio");
+    emit_progress(job, &app, &meeting_id, "decoding", 5, "Opening audio file...");
+    let (tx, mut segments) = tokio::sync::mpsc::channel(2);
+    let decode_path = audio_path.clone();
+    let decoder = tokio::task::spawn_blocking(move || stream_speech(&decode_path, tx));
+    emit_progress(job, &app, &meeting_id, "vad", 15, "Finding speech...");
+    let mut next = segments.recv().await;
+    if next.is_none() {
+        decoder.await??;
         return Err(anyhow!("No speech detected in audio file"));
+    }
+    if automatic {
+        wait_for_idle(job, None).await?;
     }
 
     emit_progress(job, &app, &meeting_id, "transcribing", 25, "Loading transcription engine...");
@@ -434,61 +360,35 @@ async fn run_retranscription<R: Runtime>(
         pass: if automatic { TranscriptPass::Final } else { TranscriptPass::Manual },
     });
 
-    // Split very long segments at silence boundaries for better transcription quality.
-    // Hard cuts at arbitrary sample positions lose words at boundaries. Instead, scan
-    // for the lowest-energy window near the target split point and cut there.
-    const MAX_SEGMENT_SAMPLES: usize = 25 * 16000; // 25 seconds at 16kHz
-
-    let mut processable_segments: Vec<crate::audio::vad::SpeechSegment> = Vec::new();
-    for segment in speech_segments {
-        if segment.samples.len() > MAX_SEGMENT_SAMPLES {
-            debug!(
-                "Splitting large segment ({:.0}ms, {} samples) at silence boundaries",
-                segment.end_timestamp_ms - segment.start_timestamp_ms,
-                segment.samples.len()
-            );
-
-            let sub_segments = split_segment_at_silence(&segment, MAX_SEGMENT_SAMPLES);
-            debug!("Split into {} sub-segments", sub_segments.len());
-            processable_segments.extend(sub_segments);
-        } else {
-            processable_segments.push(segment);
-        }
-    }
-
-    let processable_count = processable_segments.len();
-    info!("Processing {} segments (after splitting)", processable_count);
-
-    // Process each speech segment with progress updates
-    let mut all_transcripts: Vec<(String, f64, f64)> = Vec::new(); // (text, start_ms, end_ms)
+    let mut all_transcripts: Vec<(String, f64, f64)> = Vec::new();
     let mut total_confidence = 0.0f32;
-
-    for (i, segment) in processable_segments.into_iter().enumerate() {
-        // Check for cancellation before each segment
+    let mut processable_count = 0;
+    let mut progress = 25;
+    loop {
+        let (segment, hint) = match next.take() {
+            Some(first) => first,
+            None => match segments.recv().await {
+                Some(item) => item,
+                None => break,
+            },
+        };
         if RETRANSCRIPTION_CANCELLED.load(Ordering::SeqCst) {
             return Err(anyhow!("Retranscription cancelled"));
         }
-
-        // Calculate progress (25% to 80% range for transcription)
-        let progress = 25 + ((i as f32 / processable_count as f32) * 55.0) as u32;
+        let i = processable_count;
+        processable_count += 1;
+        if let Some(seconds) = hint.filter(|s| *s > 0.0) {
+            let fraction = (segment.start_timestamp_ms / 1000.0 / seconds).clamp(0., 1.);
+            progress = progress.max(25 + (fraction * 55.) as u32);
+        }
         let segment_duration_sec = (segment.end_timestamp_ms - segment.start_timestamp_ms) / 1000.0;
         emit_progress(
-            job,
-            &app,
-            &meeting_id,
-            "transcribing",
-            progress,
-            &format!(
-                "Transcribing segment {} of {} ({:.1}s)...",
-                i + 1,
-                processable_count,
-                segment_duration_sec
-            ),
+            job, &app, &meeting_id, "transcribing", progress,
+            &format!("Transcribing segment {} ({:.1}s)...", i + 1, segment_duration_sec),
         );
 
         // Skip very short segments (< 100ms of audio = 1600 samples at 16kHz)
         if segment.samples.len() < 1600 {
-            debug!("Skipping short segment {} with {} samples", i, segment.samples.len());
             continue;
         }
 
@@ -521,15 +421,15 @@ async fn run_retranscription<R: Runtime>(
         // Skip empty transcripts
         let trimmed = text.trim();
         if !trimmed.is_empty() {
-            debug!("Segment {}/{}: {:.1}s, conf={:.2}", i + 1, processable_count, segment_duration_sec, conf);
+            debug!("Segment {}: {:.1}s, conf={:.2}", i + 1, segment_duration_sec, conf);
             all_transcripts.push((text, segment.start_timestamp_ms, segment.end_timestamp_ms));
             total_confidence += conf;
-        } else {
-            debug!("Segment {}/{}: {:.1}s — empty transcription", i + 1, processable_count, segment_duration_sec);
         }
     }
 
     drop(whisper_engine);
+    // A closed channel can mean a decoder failure. Never commit partial results.
+    let duration_seconds = decoder.await??;
     let transcribed_count = all_transcripts.len();
     let avg_confidence = if transcribed_count > 0 {
         total_confidence / transcribed_count as f32
@@ -1021,6 +921,46 @@ mod tests {
     static TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     #[tokio::test]
+    async fn closed_receiver_stops_the_decoder_without_publishing_a_partial_pass() {
+        let _test = TEST_LOCK.lock().await;
+        let _guard = queue_final_pass().await;
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/he_aac_48k_5s.m4a");
+        let (tx, rx) = tokio::sync::mpsc::channel(2);
+        drop(rx);
+        let error = tokio::task::spawn_blocking(move || stream_speech(&path, tx))
+            .await.unwrap().unwrap_err();
+        assert!(error.to_string().contains("cancelled"));
+    }
+
+    #[tokio::test]
+    #[ignore = "requires a speech fixture and local Whisper Large weights"]
+    async fn streaming_final_pass_smoke() {
+        let _test = TEST_LOCK.lock().await;
+        let _guard = queue_final_pass().await;
+        let folder = PathBuf::from(std::env::var_os("BEARINGS_WHISPER_MODEL_DIR").unwrap());
+        let audio = PathBuf::from(std::env::var_os("BEARINGS_SPEECH_FIXTURE").unwrap());
+        let (tx, mut rx) = tokio::sync::mpsc::channel(2);
+        let producer = tokio::task::spawn_blocking(move || stream_speech(&audio, tx));
+        let engine = Arc::new(WhisperEngine::new_with_models_dir(Some(folder)).unwrap());
+        let job = crate::background_jobs::Jobs::default()
+            .track(Task::FinalTranscript("stream".into()), true, |_| {});
+        let mut last_end = 0.;
+        let mut words = 0;
+        while let Some((segment, _)) = rx.recv().await {
+            assert!(segment.start_timestamp_ms >= last_end);
+            last_end = segment.end_timestamp_ms;
+            assert!(segment.samples.len() <= 29 * 16000);
+            let (text, _) = transcribe_final_segment(
+                &job, &engine, "large-v3-q5_0", segment.samples, Some("en".into()), String::new(),
+            ).await.unwrap();
+            words += text.split_whitespace().count();
+        }
+        let duration = producer.await.unwrap().unwrap();
+        assert!(last_end <= duration * 1000. + 1.);
+        assert!(words > 5);
+    }
+
+    #[tokio::test]
     async fn live_recording_preempts_a_pass_and_the_next_pass_queues() {
         let _test = TEST_LOCK.lock().await;
         let jobs = crate::background_jobs::Jobs::default();
@@ -1069,7 +1009,7 @@ mod tests {
         let _test = TEST_LOCK.lock().await;
         let _job = queue_final_pass().await;
         let engine = Arc::new(WhisperEngine::new_with_models_dir(Some(folder)).unwrap());
-        let samples = decode_audio_file(&audio).unwrap().to_whisper_format();
+        let samples = crate::audio::decoder::decode_audio_file(&audio).unwrap().to_whisper_format();
         let job = crate::background_jobs::Jobs::default().track(Task::FinalTranscript("test".into()), true, |_| {});
         let transcribe = || transcribe_final_segment(
             &job,

@@ -157,15 +157,33 @@ pub(super) fn remember_result(scope: &str, i: usize, v: Vector) -> bool {
 }
 
 pub(super) fn saved_sample(path: &Path, turns: &[Turn]) -> Option<Vec<f32>> {
-    let audio = crate::audio::decoder::decode_audio_file(path)
-        .ok()?
-        .to_whisper_format();
-    let mut samples = vec![];
+    // Seek only to eligible spans. Each extraction is limited to the remaining
+    // enrollment budget, even for a speaker first heard hours into a recording.
+    let ffmpeg = crate::audio::ffmpeg::find_ffmpeg_path()?;
+    let mut samples = Vec::with_capacity(MAX);
     for t in turns {
-        collect(&mut samples, &audio, 0, t.start, t.end);
         if samples.len() == MAX {
             break;
         }
+        if !t.start.is_finite() || !t.end.is_finite() || t.start < 0. || t.end - t.start < 0.55 {
+            continue;
+        }
+        let start = t.start + 0.10;
+        let seconds = (t.end - 0.10 - start).min((MAX - samples.len()) as f64 / RATE as f64);
+        let output = std::process::Command::new(&ffmpeg)
+            .args(["-nostdin", "-v", "error", "-protocol_whitelist", "file", "-ss"])
+            .arg(format!("{start:.6}"))
+            .arg("-i").arg(path)
+            .args(["-map", "0:a:0", "-t"]).arg(format!("{seconds:.6}"))
+            .args(["-ac", "1", "-ar", "16000", "-f", "f32le", "pipe:1"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output().ok()?;
+        if !output.status.success() || output.stdout.len() % 4 != 0 {
+            return None;
+        }
+        samples.extend(output.stdout.chunks_exact(4).take(MAX - samples.len())
+            .map(|b| f32::from_le_bytes(b.try_into().unwrap()).clamp(-1., 1.)));
     }
     Some(samples)
 }
@@ -205,6 +223,24 @@ pub(super) fn suggest(query: &[f32], profiles: &[(String, Vec<u8>)]) -> Option<S
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+    #[ignore = "requires bundled FFmpeg and a speech fixture at least 12 seconds long"]
+    fn saved_voice_seeks_only_requested_ranges() {
+        let audio = std::path::PathBuf::from(std::env::var_os("BEARINGS_SPEECH_FIXTURE").unwrap());
+        let spans = [
+            Turn { speaker: 0, start: 0., end: 0.5 },
+            Turn { speaker: 0, start: 1., end: 3. },
+            Turn { speaker: 0, start: 5., end: 14. },
+        ];
+        let short = saved_sample(&audio, &spans[..2]).unwrap();
+        assert_eq!(short.len(), 28800);
+        let full = saved_sample(&audio, &spans).unwrap();
+        assert_eq!(full.len(), MAX);
+        assert_eq!(&full[..short.len()], short.as_slice());
+        assert!(full.iter().any(|x| x.abs() > 0.01));
+    }
+
     #[tokio::test]
     #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
     #[ignore = "requires the CAM++ sidecar, models and three synthetic 16 kHz float32 clips"]

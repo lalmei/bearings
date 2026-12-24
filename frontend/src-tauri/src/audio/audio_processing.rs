@@ -517,6 +517,17 @@ pub fn resample(input: &[f32], from_sample_rate: u32, to_sample_rate: u32) -> Re
         return Ok(input.to_vec());
     }
 
+    let mut resampler = sinc_resampler(from_sample_rate, to_sample_rate, input.len())?;
+    let waves_out = resampler.process(&[input], None)?;
+    Ok(waves_out.into_iter().next().unwrap())
+}
+
+/// Keep the same anti-aliasing filter for one-shot and streaming conversion.
+pub(super) fn sinc_resampler(
+    from_sample_rate: u32,
+    to_sample_rate: u32,
+    chunk_size: usize,
+) -> Result<SincFixedIn<f32>> {
     let ratio = to_sample_rate as f64 / from_sample_rate as f64;
 
     // Adaptive parameters based on sample rate ratio
@@ -577,21 +588,7 @@ pub fn resample(input: &[f32], from_sample_rate: u32, to_sample_rate: u32) -> Re
         window: WindowFunction::BlackmanHarris2,  // Best window for audio
     };
 
-    let mut resampler = SincFixedIn::<f32>::new(
-        ratio,
-        2.0,  // Maximum relative deviation
-        params,
-        input.len(),
-        1,    // Mono
-    )?;
-
-    let waves_in = vec![input.to_vec()];
-    let waves_out = resampler.process(&waves_in, None)?;
-
-    debug!("Resampling complete: {} samples → {} samples",
-           input.len(), waves_out[0].len());
-
-    Ok(waves_out.into_iter().next().unwrap())
+    Ok(SincFixedIn::new(ratio, 2.0, params, chunk_size, 1)?)
 }
 
 // Alias for compatibility with existing code

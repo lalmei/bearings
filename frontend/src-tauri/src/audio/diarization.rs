@@ -168,33 +168,32 @@ fn infer(
 ) -> Result<Vec<alignment::Turn>, String> {
     use std::{
         fs::File,
-        io::{BufWriter, Write},
+        io::Write,
         process::{Command, Stdio},
     };
     let dir = tempfile::tempdir().map_err(|_| "Could not create private temporary storage.")?;
-    let pcm = dir.path().join("audio.f32");
     let output = dir.path().join("turns.json");
-    let decoded = super::decoder::decode_audio_file(audio)
-        .map_err(|_| "Could not decode the saved recording.")?;
-    let samples = decoded.to_whisper_format();
-    drop(decoded);
-    if samples.is_empty() {
-        return Err("There is no audio to label.".into());
-    }
-    let mut file = BufWriter::new(File::create(&pcm).map_err(|_| "Could not stage audio.")?);
-    for sample in samples {
-        file.write_all(&sample.to_le_bytes())
-            .map_err(|_| "Could not stage audio.")?;
-    }
-    file.flush().map_err(|_| "Could not stage audio.")?;
-    drop(file);
-    let result = Command::new(executable)
-        .args([pcm.as_path(), models, output.as_path()])
-        .stdin(Stdio::null())
+    let mut child = Command::new(executable)
+        .arg("--final")
+        .args([models, output.as_path()])
+        .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status()
+        .spawn()
         .map_err(|_| "Could not start the local Nemotron helper.")?;
+    // Apple silicon is little-endian. The pipe carries 16 kHz mono f32 samples
+    // and bounds the producer when inference lags behind decoding.
+    let mut input = child.stdin.take().expect("piped stdin");
+    let decoded = super::decoder::stream_audio(audio, |samples, _| {
+        input.write_all(bytemuck::cast_slice(samples))?;
+        Ok(())
+    });
+    drop(input);
+    if decoded.is_err() {
+        let _ = child.kill();
+    }
+    let result = child.wait().map_err(|_| "Could not finish speaker labeling.")?;
+    decoded.map_err(|_| "Could not stream the saved recording to Nemotron.")?;
     if !result.success() {
         return Err(
             "Nemotron couldn’t process the recording. Check the local model installation.".into(),
@@ -207,6 +206,19 @@ fn infer(
 #[cfg(all(test, target_os = "macos", target_arch = "aarch64"))]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires a speech fixture and local fast128 weights"]
+    fn streamed_labels_span_multiple_model_windows() {
+        let models = std::path::PathBuf::from(std::env::var_os("BEARINGS_NEMOTRON_DIR").unwrap());
+        let audio = std::path::PathBuf::from(std::env::var_os("BEARINGS_SPEECH_FIXTURE").unwrap());
+        let exe = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("binaries/bearings-diarizer-aarch64-apple-darwin");
+        let turns = infer(&audio, &exe, &models).unwrap();
+        assert!(turns.iter().any(|t| t.start < 10.24 && t.end > 10.24));
+        assert!(turns.windows(2).all(|pair| pair[0].start <= pair[1].start));
+        assert!(turns.iter().all(|t| t.speaker < 8 && t.end - t.start >= 0.1999));
+    }
 
     #[tokio::test]
     async fn persists_labels_without_changing_words_or_other_meetings() {
